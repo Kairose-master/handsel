@@ -22,6 +22,16 @@ export function toolText(id: unknown, text: string, isError = false) {
   return Response.json({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text }], isError } })
 }
 
+/** Merge `_meta` into a JSON-RPC result. Added from outside the handlers so no
+ *  handler can forget it or choose its own trust label. A protocol error has
+ *  no result to annotate and passes through unchanged. */
+export async function withResultMeta(response: Response, meta: object): Promise<Response> {
+  const body = await response.clone().json()
+  if (typeof body?.result !== 'object' || body.result === null) return response
+  const _meta = { ...body.result._meta, ...meta }
+  return Response.json({ ...body, result: { ...body.result, _meta } }, { status: response.status })
+}
+
 /** What every tool handler is given. Narrow on purpose: a handler that needs
  *  more than the caller, the request id and the origin is doing something the
  *  MCP layer should not be doing. */
