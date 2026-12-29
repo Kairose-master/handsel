@@ -3,7 +3,7 @@
 // Files in the assets directory are served before this code runs.
 
 /** @typedef {{ fetch(request: Request): Promise<Response> }} Service */
-/** @typedef {{ PAGES: Service, API: Service, ASSETS: Service }} RouterEnv */
+/** @typedef {{ PAGES: Service, API: Service, ADMIN: Service, ASSETS: Service }} RouterEnv */
 
 const UNAVAILABLE_HEADERS = { 'Retry-After': '3600', 'Cache-Control': 'no-store' }
 const MESSAGE = '이 경로는 Cloudflare 배포에 포함되지 않았습니다.'
@@ -45,6 +45,9 @@ function unavailable(request, isApi) {
 export function createRouter(routes) {
   const table = routes.map(({ pattern, group }) => ({ pattern: new RegExp(pattern), group }))
 
+  /** @param {string} group @param {RouterEnv} env */
+  const serviceFor = (group, env) => (group === 'admin' ? env.ADMIN : group === 'api' ? env.API : env.PAGES)
+
   return {
     /** @param {Request} request @param {RouterEnv} env @returns {Promise<Response>} */
     async fetch(request, env) {
@@ -52,7 +55,7 @@ export function createRouter(routes) {
       // Next redirects a trailing slash itself; it only has to reach the right Worker.
       const path = pathname.length > 1 ? pathname.replace(/\/$/, '') : pathname
       const route = table.find(({ pattern }) => pattern.test(path))
-      if (route) return (route.group === 'api' ? env.API : env.PAGES).fetch(request)
+      if (route) return serviceFor(route.group, env).fetch(request)
       if (path.startsWith('/_next/')) return env.PAGES.fetch(request)
       const isApi = path === '/api' || path.startsWith('/api/')
       // A missing file is an ordinary 404, not a withheld route.

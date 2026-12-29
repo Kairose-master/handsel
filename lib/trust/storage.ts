@@ -15,6 +15,8 @@ import type { HyperedgeStore } from '@/lib/callgraph/hypergraph'
 import type { consentMandate, signedReceipt } from '@/lib/db/schema-trust'
 import { cloudflareBinding } from '@/lib/pomi/storage'
 import type { DurableTrustNamespace } from './durable-store'
+import type { RequestEnvelope } from './envelope'
+import type { SignedReceipt } from './receipts'
 
 export const TRUST_BINDING = 'TRUST_STORE'
 
@@ -66,8 +68,35 @@ export interface ReceiptStore {
   insert(receipt: Omit<ReceiptRow, 'createdAt'>): Promise<boolean>
 }
 
+/** What the MCP permission gate needs to know about a registered mandate. */
+export interface GateMandate {
+  issuerId: string
+  mandateType: string
+  publicKey: string
+  signature: string
+  revoked: boolean
+  spentTodayMicroUsdc: number
+}
+
+export type ReceiptOwner = { callerId: string; mandateId?: string }
+
+/** Durable facts a signature cannot carry, for lib/mcp/permission-gate.ts. */
+export interface GateStore {
+  /** Atomic check-and-record. True when the nonce had already been used. */
+  claimNonce(envelope: RequestEnvelope, owner: ReceiptOwner): Promise<boolean>
+  findMandate(mandateId: string): Promise<GateMandate | null>
+  /** Atomically add to the mandate's spend. False if revoked meanwhile or over
+   *  cap. `consent_mandates` records no date for its counter and nothing here
+   *  resets it, so until something does, a "daily" cap acts as a lifetime cap:
+   *  too strict, never too loose. */
+  reserveSpend(mandateId: string, amountMicroUsdc: number, maxDailyMicroUsdc: number): Promise<boolean>
+  /** Fills in the claimed nonce. A receipt that is already signed stays as it is. */
+  saveReceipt(receipt: SignedReceipt, owner: ReceiptOwner): Promise<void>
+}
+
 export interface TrustStorage {
   mandates: MandateStore
+  gate: GateStore
   receipts: ReceiptStore
   callGraph: CallGraphStore
   hyperedges: HyperedgeStore

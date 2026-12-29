@@ -1,11 +1,12 @@
 {
-  "$comment": "Read by scripts/cf-split-build.mjs. Paths are relative to app/. Core API prefixes come from cf-core-manifest.json; apiPrefixes are the ones the api Worker serves instead, because its TRUST_STORE holds their data. excludePricedRoutes: the Cloudflare middleware skips the x402 paywall, so shipping these would give them away.",
+  "$comment": "Read by scripts/cf-split-build.mjs. Paths are relative to app/. Core API prefixes come from cf-core-manifest.json; apiPrefixes are the ones the api Worker serves instead, because its TRUST_STORE holds their data. adminPrefixes and pricedRoutes go to the admin Worker and win over excludePrefixes, so an api/admin route is excluded until it is named here. middleware.ts enforces x402 on pricedRoutes.",
   "apiPrefixes": ["api/mandates", "api/callgraph", "api/receipts"],
-  "excludePrefixes": ["(dashboard)/admin", "api/admin", "api/cron", "api/webhooks", "api/mail"],
-  "excludePricedRoutes": [
+  "adminPrefixes": ["(dashboard)/admin", "api/admin/health", "api/admin/i18n", "api/admin/job-diag"],
+  "pricedRoutes": [
     "api/agents/[id]/report/route.ts",
     "api/jobs/external/route.ts",
     "api/market/index/route.ts",
     "api/storefront/[template]/commission/route.ts"
-  ]
+  ],
+  "excludePrefixes": ["api/admin", "api/cron", "api/webhooks", "api/mail"]
 }

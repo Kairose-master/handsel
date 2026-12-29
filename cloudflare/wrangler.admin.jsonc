@@ -1,0 +1,21 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  // Admin pages, the read-only and translation admin APIs, and the x402 priced
+  // routes. Apart from pages and api only for startup headroom. Reached only
+  // through the router's service binding, so it has no public URL. Top level = preview.
+  "name": "handsel-preview-admin",
+  "main": ".dist/admin/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  // Prerendered admin pages. Their scripts are served by the router.
+  "assets": { "directory": ".dist/admin/assets", "binding": "ASSETS" },
+  "workers_dev": false,
+  "preview_urls": false,
+  "keep_vars": true,
+  "observability": { "enabled": true },
+  "upload_source_maps": false,
+  "minify": true,
+  "env": {
+    "production": { "name": "handsel-admin" }
+  }
+}

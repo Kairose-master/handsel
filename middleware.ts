@@ -1,9 +1,9 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { paymentMiddleware } from 'x402-next'
 import { cdpFacilitator, cdpKeyFromEnv } from '@/lib/cdp-facilitator'
-import { cloudflareCoreGate, coreGateResponse, isCloudflareCoreBuild } from '@/lib/cf-core-gate'
-import { x402RoutesConfig } from '@/lib/x402-catalog'
-import { x402NetworkFor } from '@/lib/x402-network'
+import { cloudflareCoreGate, coreGateResponse, isCloudflareCoreBuild, isPricedPath } from '@/lib/cf-core-gate'
+import { X402_RESOURCES, x402RoutesConfig } from '@/lib/x402-catalog'
+import { cloudflareX402Network, x402NetworkFor } from '@/lib/x402-network'
 
 /**
  * x402 paywall — the first real revenue rail.
@@ -44,15 +44,17 @@ const X402_NETWORK = x402NetworkFor(process.env.ONCHAIN_CHAIN)
  * public x402.org facilitator, as before (testnet rehearsal, or a deployment
  * that has not asked to be discovered).
  */
-const cdpKey = cdpKeyFromEnv()
-const facilitator = cdpKey
-  ? cdpFacilitator(cdpKey)
-  : { url: (process.env.X402_FACILITATOR_URL ?? 'https://x402.org/facilitator') as `${string}://${string}` }
+function facilitatorFromEnv() {
+  const cdpKey = cdpKeyFromEnv()
+  return cdpKey
+    ? cdpFacilitator(cdpKey)
+    : { url: (process.env.X402_FACILITATOR_URL ?? 'https://x402.org/facilitator') as `${string}://${string}` }
+}
 
 // The price map lives in lib/x402-catalog.ts — one place that also carries
 // each resource's input/output schema and `discoverable: true`, so what the
 // Bazaar indexes and what the paywall charges cannot drift apart.
-const x402 = payTo ? paymentMiddleware(payTo, x402RoutesConfig(X402_NETWORK), facilitator) : null
+const x402 = payTo ? paymentMiddleware(payTo, x402RoutesConfig(X402_NETWORK), facilitatorFromEnv()) : null
 
 // Read as a static member expression so next.config.mjs's `env` inlines it.
 // Unset everywhere except the Cloudflare build.
@@ -61,6 +63,43 @@ const CF_CORE_ENV = { HANDSEL_CF_CORE: process.env.HANDSEL_CF_CORE }
 function refuseOutsideCloudflareCore(pathname: string, request: NextRequest): Response | null {
   const status = cloudflareCoreGate(pathname, CF_CORE_ENV)
   return status === null ? null : coreGateResponse(pathname, request.headers.get('accept'), status)
+}
+
+function refuseJson(error: string, status: 404 | 405 | 503): Response {
+  return new Response(JSON.stringify({ error }), {
+    status,
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+  })
+}
+
+/**
+ * The API rules of the Cloudflare build. A priced route is charged in Base
+ * Sepolia USDC or refused; nothing falls through to its handler unpaid. The
+ * environment is read per request, because a Worker may load this module
+ * before its bindings are in process.env.
+ */
+async function cloudflareApi(request: NextRequest, pathname: string): Promise<Response> {
+  const priced = isPricedPath(pathname)
+  if (!priced && !pathname.startsWith('/api/admin/')) return NextResponse.next()
+  // Both need the database: admin sessions live there, and a buyer must not
+  // pay for a route that can only fail.
+  if (!process.env.DATABASE_URL?.trim()) return refuseJson('database_unconfigured', 503)
+  if (!priced) return NextResponse.next()
+
+  const network = cloudflareX402Network(process.env.ONCHAIN_CHAIN)
+  if (!network) return refuseJson('x402_mainnet_disabled_on_cloudflare', 503)
+  const receiver = process.env.X402_PAY_TO?.trim() ?? ''
+  if (!/^0x[0-9a-fA-F]{40}$/.test(receiver)) return refuseJson('x402_paywall_unconfigured', 503)
+
+  // paymentMiddleware lets through whatever its price map does not name: an
+  // unknown storefront template, or HEAD, which Next answers by running GET.
+  const path = pathname.replace(/\/$/, '')
+  const methods = X402_RESOURCES.map(({ route }) => route.split(' '))
+    .filter(([, pattern]) => new RegExp(`^${pattern.replace('*', '[\\w-]+')}$`).test(path))
+    .map(([method]) => method)
+  if (methods.length === 0) return refuseJson('unknown_priced_resource', 404)
+  if (!methods.includes(request.method)) return refuseJson('method_not_allowed', 405)
+  return paymentMiddleware(receiver as `0x${string}`, x402RoutesConfig(network), facilitatorFromEnv())(request)
 }
 
 export default async function middleware(request: NextRequest) {
@@ -100,10 +139,9 @@ export default async function middleware(request: NextRequest) {
   // it (paymentMiddleware would pass them anyway, but that is its internal
   // behavior, not a contract this file should lean on).
   if (!pathname.startsWith('/api/')) return NextResponse.next()
-  // On the Cloudflare core build the middleware sees every path, and the gate
-  // above has already refused every priced one (tests/cf-core-gate.test.ts pins
-  // that). What is left is free, and must not hit the unconfigured-paywall 503.
-  if (isCloudflareCoreBuild(CF_CORE_ENV)) return NextResponse.next()
+  // On the Cloudflare build the middleware sees every path, so free API routes
+  // must not hit the unconfigured-paywall 503 below.
+  if (isCloudflareCoreBuild(CF_CORE_ENV)) return cloudflareApi(request, pathname)
   if (!x402) {
     // Every /api/ path in the matcher is a priced route, so no method check.
     return isProduction

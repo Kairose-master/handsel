@@ -3,7 +3,14 @@
  *
  * Testnet only, and only when configured. Without configuration nothing is
  * checked and the result says exactly that: `not_checked` is never presented
- * as verified. With configuration the check is required and fails closed.
+ * as verified. With configuration, POMI_ERC8004_MODE decides about a caller
+ * that claims no registration in the configured registry:
+ *
+ *   opt_in    (default) `not_checked`: held for the owner like anyone else
+ *   required  `rejected`
+ *
+ * In both modes a claim that is made is checked on chain, and one that cannot
+ * be confirmed is `rejected`, never downgraded to `not_checked`.
  */
 import { fetchPublicJson, MAX_DOCUMENT_BYTES } from './safe-fetch'
 import { parseAgentRegistry, verifyBidirectionalRegistration, type Erc8004RegistrationRef } from './vendor/erc8004'
@@ -52,7 +59,10 @@ export async function checkPassport(
     console.error('[pomi] ERC-8004 needs a testnet POMI_ERC8004_REGISTRY and POMI_ERC8004_RPC_URL; rejecting callers')
     return 'rejected'
   }
-  const claimed = input.registrations.find((r) => r.agentRegistry === registry.normalized)
+  const mode = process.env.POMI_ERC8004_MODE?.trim() || 'opt_in'
+  if (mode !== 'opt_in' && mode !== 'required') console.error("[pomi] POMI_ERC8004_MODE must be 'opt_in' or 'required'; using 'required'")
+  const claimed = input.registrations.find((r) => parseAgentRegistry(r.agentRegistry)?.normalized === registry.normalized)
+  if (!claimed && mode === 'opt_in') return 'not_checked'
   const agentId = String(claimed?.agentId ?? '')
   if (!/^(0|[1-9]\d{0,77})$/.test(agentId)) return 'rejected'
   try {

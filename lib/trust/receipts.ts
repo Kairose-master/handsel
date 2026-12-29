@@ -12,7 +12,7 @@
  * Receipts are durable evidence and do not expire. Set `maxAgeMs` where
  * freshness matters.
  */
-import { randomUUID } from 'node:crypto'
+import { createPublicKey, randomUUID } from 'node:crypto'
 import {
   hashCanonical,
   isKeyIn,
@@ -79,6 +79,44 @@ export type ReceiptVerification =
       accepted: boolean
     }
   | { valid: false; code: ReceiptFailure; reason: string }
+
+// ── this deployment's key ──────────────────────────────────────────────────
+
+/** The PUBLIC half of the receipt key, as /.well-known/receipt-keys.json serves it. */
+export interface ReceiptPublicKey {
+  /** RFC 7638 thumbprint, so the same key always has the same id. */
+  kid: string
+  alg: 'EdDSA'
+  kty: 'OKP'
+  crv: 'Ed25519'
+  /** Raw public key, base64url. */
+  x: string
+  pem: string
+  use: 'sig'
+}
+
+/** PRIVATE key PEM, or undefined when none is configured. Accepts `\n` escapes for newlines. */
+export function receiptSigningKey(raw = process.env.HANDSEL_RECEIPT_SIGNING_KEY): string | undefined {
+  return raw?.trim() ? raw.trim().replace(/\\n/g, '\n') : undefined
+}
+
+/** Null when no key is configured. Throws for an unusable one, without quoting it. */
+export function receiptPublicKey(raw?: string): ReceiptPublicKey | null {
+  const privateKey = receiptSigningKey(raw)
+  if (!privateKey) return null
+  try {
+    const pem = publicKeyPemOf(privateKey)
+    const { x } = createPublicKey(pem).export({ format: 'jwk' })
+    if (x) {
+      const jwk = { crv: 'Ed25519', kty: 'OKP', x } as const
+      const kid = Buffer.from(hashCanonical(jwk), 'hex').toString('base64url')
+      return { kid, alg: 'EdDSA', ...jwk, pem, use: 'sig' }
+    }
+  } catch {
+    // The cause is dropped: nothing derived from the key belongs in a log.
+  }
+  throw new Error('HANDSEL_RECEIPT_SIGNING_KEY is not an Ed25519 private key in PEM')
+}
 
 /** Map a grader's `passed` to a status. Anything but a real boolean is indeterminate. */
 export function receiptStatusOf(passed: boolean | null | undefined): ReceiptStatus {

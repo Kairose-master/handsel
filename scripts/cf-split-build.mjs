@@ -1,16 +1,17 @@
 #!/usr/bin/env node
-// Cloudflare-only build: ships the user-facing app as two OpenNext Workers
+// Cloudflare-only build: ships the app as three OpenNext Workers
 // behind a thin router (cloudflare/router.mjs), because one Worker holding
 // everything exceeds the startup CPU limit (error 10021).
 //
 //   pages  every non-admin page + the core API routes, less the manifest's apiPrefixes
 //   api    the remaining API routes (the root page only satisfies next build)
+//   admin  admin pages, the manifest's admin APIs and the x402 priced routes
 //
 // Each group is built by cf-core-build.mjs's stash/build/restore runner and
 // moved to cloudflare/.dist/<group>; routes.json is written last.
 //
 //   node scripts/cf-split-build.mjs              build every group
-//   node scripts/cf-split-build.mjs pages        rebuild one group
+//   node scripts/cf-split-build.mjs admin        rebuild one group
 //   node scripts/cf-split-build.mjs --dry-run    print the plan and gate gaps
 //   node scripts/cf-core-build.mjs --restore     recover from a killed run
 
@@ -23,12 +24,12 @@ const SCRIPT = fileURLToPath(import.meta.url)
 const ROOT = path.resolve(path.dirname(SCRIPT), '..')
 const DIST = path.join(ROOT, 'cloudflare/.dist')
 
-/** @typedef {'pages' | 'api'} Group */
+/** @typedef {'pages' | 'api' | 'admin'} Group */
 /** @typedef {{ path: string, pattern: string, group: Group }} Route */
-/** @typedef {{ apiPrefixes: string[], excludePrefixes: string[], excludePricedRoutes: string[] }} SplitManifest */
+/** @typedef {{ apiPrefixes: string[], adminPrefixes: string[], pricedRoutes: string[], excludePrefixes: string[] }} SplitManifest */
 
 /** @type {readonly Group[]} */
-export const GROUPS = ['pages', 'api']
+export const GROUPS = ['pages', 'api', 'admin']
 const METADATA_ROUTE = /(^|\/)(opengraph-image|twitter-image|icon|apple-icon)\.(tsx|ts|jsx|js)$/
 
 /** @returns {SplitManifest} */
@@ -55,7 +56,9 @@ export function listAppFiles(root) {
  * @returns {Group | null}
  */
 export function groupOf(rel, split = loadSplitManifest(), core = loadManifest()) {
-  if (split.excludePricedRoutes.includes(rel)) return null
+  // Before the exclusions: adminPrefixes picks single APIs out of the excluded api/admin.
+  if (split.pricedRoutes.includes(rel)) return 'admin'
+  if (split.adminPrefixes.some((prefix) => rel.startsWith(`${prefix}/`))) return 'admin'
   if (split.excludePrefixes.some((prefix) => rel.startsWith(`${prefix}/`))) return null
   if (/(^|\/)page\.[^/]+$/.test(rel)) return 'pages'
   if (split.apiPrefixes.some((prefix) => rel.startsWith(`${prefix}/`))) return 'api'
@@ -163,6 +166,28 @@ export function storePrerenderedPages(output, prerendered) {
   }
 }
 
+/**
+ * The router serves /_next/static from the pages build only, so the admin
+ * pages' scripts and styles have to be in it too. Names carry a content hash or
+ * a build id; a clash would hand one Worker's pages the other's code.
+ * @param {string} dist
+ */
+export function mergeAdminStatic(dist) {
+  const [from, to] = ['admin', 'pages'].map((group) => path.join(dist, group, 'assets/_next/static'))
+  if (!fs.existsSync(from) || !fs.existsSync(to)) return
+  for (const entry of fs.readdirSync(from, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue
+    const source = path.join(entry.parentPath, entry.name)
+    const target = path.join(to, path.relative(from, source))
+    if (fs.existsSync(target)) {
+      if (!fs.readFileSync(source).equals(fs.readFileSync(target))) throw new Error(`Different builds of ${target}`)
+      continue
+    }
+    fs.mkdirSync(path.dirname(target), { recursive: true })
+    fs.copyFileSync(source, target)
+  }
+}
+
 /** @param {Group} group @returns {Promise<number>} */
 async function buildGroup(group) {
   restoreRoutes(ROOT)
@@ -175,7 +200,7 @@ async function buildGroup(group) {
     args: ['build'],
   })
   if (code !== 0) return code
-  if (group === 'pages') {
+  if (group !== 'api') {
     const prerendered = JSON.parse(fs.readFileSync(path.join(ROOT, '.next/prerender-manifest.json'), 'utf8'))
     storePrerenderedPages(path.join(ROOT, '.open-next'), prerendered)
   }
@@ -188,7 +213,7 @@ async function main(argv) {
   const [option, ...rest] = argv
   const groups = option ? GROUPS.filter((group) => group === option) : GROUPS
   if (rest.length > 0 || (option !== '--dry-run' && groups.length === 0)) {
-    console.error('Usage: node scripts/cf-split-build.mjs [pages | api | --dry-run]')
+    console.error('Usage: node scripts/cf-split-build.mjs [pages | api | admin | --dry-run]')
     return 2
   }
   if (option === '--dry-run') {
@@ -206,6 +231,7 @@ async function main(argv) {
       const code = await buildGroup(group)
       if (code !== 0) return code
     }
+    mergeAdminStatic(DIST)
   }
   const routes = await loadRoutes()
   if (option !== '--dry-run') fs.writeFileSync(path.join(DIST, 'routes.json'), `${JSON.stringify(routes, null, 2)}\n`)

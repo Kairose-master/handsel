@@ -12,9 +12,11 @@ vi.mock('@/lib/db', () => {
 })
 vi.mock('@/lib/rate-limit', () => ({ clientIp: () => 'test', rateLimited: () => mocks.limited }))
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => (mocks.cookie ? { value: mocks.cookie } : undefined) }) }))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh() {} }) }))
 
 import { GET as cardRoute } from '@/app/api/a2a/agents/[slug]/card.json/route'
 import { POST as actionRoute } from '@/app/api/a2a/approvals/action/route'
+import { isEditing } from '@/app/trust/approvals/auto-refresh'
 import ApprovalsPage from '@/app/trust/approvals/page'
 import { POST as sessionRoute } from '@/app/api/a2a/approvals/session/route'
 import TrustPage from '@/app/trust/page'
@@ -207,6 +209,34 @@ describe('the screen', () => {
     for (const path of ['/trust/approvals', '/api/a2a/poppy/client.json', '/api/a2a/poppy/keys.json', ...actions]) {
       expect(routes.find((route) => new RegExp(route.pattern).test(path))?.group, path).toBe('pages')
     }
+  })
+
+  it('refreshes itself only when signed in, and not over text being written', async () => {
+    expect(await screen()).not.toContain('자동 새로고침')
+    const html = await screen(live)
+    for (const text of ['자동 새로고침 켜짐', '일시정지', '지금 새로고침']) expect(html).toContain(text)
+
+    const untouched = { value: 'handsel_front', defaultValue: 'handsel_front' } // a suggested value is not unsaved text
+    const focused = (field: boolean) => ({ matches: () => field })
+    expect(isEditing(null, [])).toBe(false)
+    expect(isEditing(focused(false), [untouched])).toBe(false)
+    expect(isEditing(focused(true), [untouched])).toBe(true)
+    expect(isEditing(focused(false), [untouched, { value: '답변', defaultValue: '' }])).toBe(true)
+  })
+
+  it('offers the AI draft with its daily use, and says so when the day is used up', async () => {
+    const ai = { run: async () => ({ response: 'AI 초안' }) }
+    globals[CONTEXT] = { env: { POMI_STORE: durableNamespace(), AI: ai } }
+    vi.stubEnv('POMI_WORKERS_AI_DAILY_CAP', '1')
+    const { id } = await hold()
+    expect(await screen(live)).toContain('오늘 0/1회 사용했습니다')
+    expect(await submit('run', { id, revision: '1' })).toBe('ran')
+    const html = await screen(live)
+    expect(html).toContain('AI 초안')
+    expect(html).not.toContain('value="run"')
+    expect(html).toContain('횟수를 모두 썼습니다')
+    expect(await submit('run', { id, revision: '1' })).toBe('daily_limit')
+    expect(await submit('send_draft', { id, revision: '1' })).toBe('replied')
   })
 
   it('is linked from /trust', () => {

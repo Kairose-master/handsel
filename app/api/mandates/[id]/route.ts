@@ -1,5 +1,6 @@
 import { clientIp, rateLimited } from '@/lib/rate-limit'
-import { isRecord, verifyEnvelope, type RequestEnvelope } from '@/lib/trust/envelope'
+import { isKeyIn, isRecord, verifyEnvelope, type RequestEnvelope } from '@/lib/trust/envelope'
+import { emitMandateEvent } from '@/lib/trust/mandate-events'
 import { trustStorage, type MandateRow as Row } from '@/lib/trust/storage'
 
 const MAX_BODY_BYTES = 16 * 1024
@@ -68,7 +69,8 @@ async function revoke(request: Request, { params }: Context) {
     const { mandates } = await trustStorage()
     const { chain } = await mandates.chain(id, MAX_CHAIN)
     if (chain.length === 0) return refuse(404, 'not_found', 'Mandate not found')
-    const check = await verifyEnvelope(body.envelope as unknown as RequestEnvelope, { mandateId: id }, {
+    const envelope = body.envelope as unknown as RequestEnvelope
+    const check = await verifyEnvelope(envelope, { mandateId: id }, {
       trustedPublicKeys: chain.map((m) => m.publicKey),
       expectedTarget: `mandates/${id}`,
       expectedAction: 'mandate.revoke',
@@ -77,6 +79,9 @@ async function revoke(request: Request, { params }: Context) {
 
     const row = await mandates.revoke(id)
     if (!row) return refuse(409, 'already_revoked', 'Mandate is already revoked')
+    // `callerId` is only a claim; the key says whose authority revoked it.
+    const revoker = chain.find((m) => isKeyIn(envelope.publicKey, [m.publicKey])) ?? row
+    await emitMandateEvent('mandate.revoked', row, revoker.issuerId)
     return Response.json({ mandate: view(row), status: 'revoked' }, { headers: HEADERS })
   } catch (error) {
     console.error('[mandates] revoke failed', error)

@@ -41,6 +41,7 @@ const SCHEMA = [
   'CREATE INDEX IF NOT EXISTS pomi_thread_open ON pomi_thread (slug, state)',
   'CREATE TABLE IF NOT EXISTS pomi_replay (key TEXT PRIMARY KEY, expires_at INTEGER NOT NULL)',
   'CREATE INDEX IF NOT EXISTS pomi_replay_expiry ON pomi_replay (expires_at)',
+  'CREATE TABLE IF NOT EXISTS pomi_ai_run (day TEXT PRIMARY KEY, runs INTEGER NOT NULL)',
 ]
 
 // TypeScript requires `any[]` in a mixin's base constructor.
@@ -178,6 +179,23 @@ export function pomiStoreObject<Base extends new (...args: any[]) => object>(Dur
         this.#rows('INSERT INTO pomi_replay (key, expires_at) VALUES (?, ?) ON CONFLICT (key) DO NOTHING RETURNING key', key, expiresAtMs)
           .length === 1
       )
+    }
+
+    /** Count one model run on `day`. False, counting nothing, once `limit` runs are used. */
+    reserveAiRun(day: string, limit: number): boolean {
+      if (limit < 1) return false
+      return (
+        this.#rows(
+          `INSERT INTO pomi_ai_run (day, runs) VALUES (?, 1)
+           ON CONFLICT (day) DO UPDATE SET runs = runs + 1 WHERE runs < ? RETURNING runs`,
+          day,
+          limit,
+        ).length === 1
+      )
+    }
+
+    aiRunsOn(day: string): number {
+      return this.#rows<{ runs: number }>('SELECT runs FROM pomi_ai_run WHERE day = ?', day)[0]?.runs ?? 0
     }
   }
 }
