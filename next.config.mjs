@@ -3,6 +3,9 @@ const nextConfig = {
   // Cloudflare Workers build only: inlined into middleware.ts, where it turns
   // on the core-route gate (lib/cf-core-gate.ts).
   ...(process.env.HANDSEL_CF_BUILD === '1' ? { env: { HANDSEL_CF_CORE: '1' } } : {}),
+  // Split Workers remove routes that benchmarks import, so the Cloudflare
+  // build typechecks with benchmarks excluded. The repository typecheck still checks them.
+  ...(process.env.HANDSEL_CF_BUILD === '1' ? { typescript: { tsconfigPath: 'tsconfig.cf.json' } } : {}),
   images: {
     unoptimized: true,
   },

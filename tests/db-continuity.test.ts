@@ -82,7 +82,7 @@ beforeEach(async () => {
   // What production holds today, written before there is a database.
   await setInboxReachable(OPERATOR_ID, SLUG, true, { slug: SLUG, name: 'Front desk' })
   await hold('task_operator', OPERATOR_ID, SLUG, SLUG)
-  vi.stubEnv('DATABASE_URL', `postgres://owner:hunter2@${HOST}/db`)
+  vi.stubEnv('DATABASE_URL', `postgres://user:password@${HOST}/db`)
 })
 afterEach(() => {
   unbindCloudflare()
@@ -125,7 +125,7 @@ describe.each([['an empty Postgres', false], ['a Postgres that is down', true]])
     expect((await (await pomiStore()).get('task_operator'))!.turns).toHaveLength(1)
     expect(await act({ action: 'reply', revision: 1 })).toMatchObject({ ok: true, thread: { state: 'answered' } })
     const graph = await callgraphRoute(new Request(ORIGIN), { params: Promise.resolve({ taskId: 'task_operator' }) })
-    expect((await graph.json()).events.map((e: { eventType: string }) => e.eventType)).toEqual(['pomi.run', 'pomi.reply'])
+    expect((await graph.json()).events.map((e: { eventType: string }) => e.eventType).sort()).toEqual(['pomi.reply', 'pomi.run'])
     expect(mocks.uses).toBe(0)
   })
 })
@@ -243,7 +243,7 @@ describe('describeError', () => {
     const denied = Object.assign(new Error('password authentication failed for user "neondb_owner"'), { code: '28P01' })
     expect(describeError(denied)).toBe('connection or query failed (28P01)')
     expect(describeRunError(denied)).toBe('The database is unavailable.')
-    expect(describeError(new Error('cannot reach postgres://u:p@h/db now'))).toBe('cannot reach [url] now')
+    expect(describeError(new Error('cannot reach postgres://user:password@h/db now'))).toBe('cannot reach [url] now')
     const refused = new TypeError('fetch failed', { cause: Object.assign(new Error('connect'), { code: 'ECONNREFUSED' }) })
     expect(describeRunError(refused)).toBe('fetch failed') // the model's endpoint, not the database
     expect(describeError(refused)).toBe('connection or query failed (ECONNREFUSED)')

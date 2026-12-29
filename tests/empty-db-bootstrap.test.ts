@@ -54,15 +54,15 @@ describe('scripts/bootstrap-empty-db.mjs', () => {
   }
 
   it('ignores DATABASE_URL', () => {
-    const { status, output } = run({ DATABASE_URL: 'postgres://user:hunter2@127.0.0.1:1/live' })
+    const { status, output } = run({ DATABASE_URL: 'postgres://user:password@127.0.0.1:1/live' })
     expect(status).toBe(1)
     expect(output).toContain('BOOTSTRAP_DATABASE_URL is not set')
   })
 
   it('does not print any part of the connection string when it cannot connect', () => {
-    const { status, output } = run({ BOOTSTRAP_DATABASE_URL: 'postgres://someuser:hunter2@127.0.0.1:1/somedb' })
+    const { status, output } = run({ BOOTSTRAP_DATABASE_URL: 'postgres://someuser:password@127.0.0.1:1/somedb' })
     expect(status).toBe(1)
     expect(output).toContain('could not connect')
-    expect(output).not.toMatch(/someuser|hunter2|127\.0\.0\.1|somedb/)
+    expect(output).not.toMatch(/someuser|password|127\.0\.0\.1|somedb/)
   })
 })
