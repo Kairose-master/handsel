@@ -65,11 +65,15 @@ export async function GET() {
       .map(async (l) => ({ ...l, missing: (await missingKeys(l.value)).length })),
   )
   const byok = Boolean(await resolveUserAnthropicKey(user.id).catch(() => null))
-  return Response.json({
-    totalKeys: Object.keys(DICTIONARIES.en).length,
-    locales: status,
-    keySource: byok ? 'byok' : process.env.ANTHROPIC_API_KEY ? 'platform' : null,
-  })
+  return Response.json(
+    {
+      totalKeys: Object.keys(DICTIONARIES.en).length,
+      locales: status,
+      keySource: byok ? 'byok' : process.env.ANTHROPIC_API_KEY ? 'platform' : null,
+    },
+    // Locale labels are not ASCII ('한국어').
+    { headers: { 'Content-Type': 'application/json; charset=utf-8' } },
+  )
 }
 
 export async function POST(req: Request) {

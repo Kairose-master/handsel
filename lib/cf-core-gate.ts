@@ -58,3 +58,54 @@ export function isCoreAllowedPath(pathname: string): boolean {
 export function cloudflareCoreGate(pathname: string, env: CoreGateEnv): 503 | null {
   return isCloudflareCoreBuild(env) && !isCoreAllowedPath(pathname) ? 503 : null
 }
+
+const REFUSAL_JSON = JSON.stringify({
+  error: 'unavailable_on_cloudflare',
+  message: '이 경로는 Cloudflare 배포에 포함되지 않았습니다.',
+})
+
+/** Self-contained: any stylesheet or script it linked could itself be gated. */
+const REFUSAL_HTML = `<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>지금은 열 수 없는 페이지입니다 | Handsel</title>
+<style>
+:root{color-scheme:light dark}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#fbfbfa;color:#16181a;font:16px/1.7 system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+main{width:100%;max-width:440px}
+h1{margin:0 0 12px;font-size:24px;line-height:1.35}
+p{margin:0 0 24px}
+nav{display:flex;flex-wrap:wrap;gap:12px}
+a{flex:1 1 140px;padding:12px 16px;border:1px solid #1f5f57;border-radius:8px;color:#1f5f57;text-align:center;text-decoration:none}
+a.primary{background:#1f5f57;color:#fff}
+a:focus-visible{outline:3px solid #5fa99f;outline-offset:2px}
+@media (prefers-color-scheme:dark){body{background:#070a0f;color:#dff4ff}a{border-color:#8fd3c8;color:#8fd3c8}a.primary{background:#8fd3c8;color:#070a0f}}
+</style>
+</head>
+<body>
+<main>
+<h1>지금은 이 페이지를 열 수 없습니다</h1>
+<p>이 사이트에서 아직 제공하지 않는 페이지입니다. 홈이나 시작하기에서 이용할 수 있는 기능을 확인해 주세요.</p>
+<nav aria-label="이동할 페이지"><a class="primary" href="/">홈으로</a><a href="/start">시작하기</a></nav>
+</main>
+</body>
+</html>
+`
+
+/** A person navigating gets a page; API paths and every other client get JSON. */
+export function coreGateResponse(pathname: string, accept: string | null, status: 503): Response {
+  const html = !pathname.startsWith('/api/') && (accept ?? '').toLowerCase().includes('text/html')
+  return new Response(html ? REFUSAL_HTML : REFUSAL_JSON, {
+    status,
+    headers: {
+      // Explicit charset: Safari shows JSON as text and guesses without one.
+      'Content-Type': html ? 'text/html; charset=utf-8' : 'application/json; charset=utf-8',
+      'Retry-After': '3600',
+      'Cache-Control': 'no-store',
+    },
+  })
+}

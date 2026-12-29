@@ -27,6 +27,12 @@ export async function GET() {
 
   return Response.json(
     { locales, overrides },
-    { headers: { 'Cache-Control': 'public, max-age=0, s-maxage=60, stale-while-revalidate=300' } },
+    {
+      headers: {
+        // Locale labels and overrides are not ASCII ('한국어').
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'public, max-age=0, s-maxage=60, stale-while-revalidate=300',
+      },
+    },
   )
 }

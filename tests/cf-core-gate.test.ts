@@ -55,13 +55,13 @@ describe('cloudflareCoreGate', () => {
 })
 
 describe('middleware', () => {
-  async function call(pathname: string, flag: string | undefined, host = 'handsel.example') {
+  async function call(pathname: string, flag: string | undefined, host = 'handsel.example', accept?: string) {
     vi.stubEnv('HANDSEL_CF_CORE', flag)
     vi.stubEnv('X402_PAY_TO', undefined)
     vi.stubEnv('CLOUDFLARE_ENV', 'production')
     vi.resetModules()
     const { default: middleware } = await import('@/middleware')
-    return middleware(new NextRequest(`https://${host}${pathname}`, { headers: { host } }))
+    return middleware(new NextRequest(`https://${host}${pathname}`, { headers: { host, ...(accept ? { accept } : {}) } }))
   }
 
   it('refuses an excluded path with the explicit 503', async () => {
@@ -75,6 +75,36 @@ describe('middleware', () => {
     })
   })
 
+  const SAFARI = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
+
+  it('answers a browser page request with a self-contained Korean page', async () => {
+    const res = await call('/explore', '1', undefined, SAFARI)
+    expect(res.status).toBe(503)
+    expect(res.headers.get('Content-Type')).toBe('text/html; charset=utf-8')
+    expect(res.headers.get('Retry-After')).toBe('3600')
+    expect(res.headers.get('Cache-Control')).toBe('no-store')
+    const html = new TextDecoder('utf-8', { fatal: true }).decode(await res.arrayBuffer())
+    expect(html).toContain('<html lang="ko">')
+    expect(html).toContain('name="viewport" content="width=device-width')
+    expect(html).toContain('지금은 이 페이지를 열 수 없습니다')
+    expect(html).toContain('href="/"')
+    expect(html).toContain('href="/start"')
+    expect(html).not.toMatch(/<script|<link|<img|src=|url\(|@import|https?:/i)
+  })
+
+  it.each([
+    ['/api/fleet', SAFARI],
+    ['/api/fleet', undefined],
+    ['/explore', undefined],
+    ['/explore', '*/*'],
+    ['/explore', 'application/json'],
+  ])('keeps UTF-8 JSON for %s with Accept %s', async (pathname, accept) => {
+    const res = await call(pathname, '1', undefined, accept)
+    expect(res.status).toBe(503)
+    expect(res.headers.get('Content-Type')).toBe('application/json; charset=utf-8')
+    expect((await res.json()).error).toBe('unavailable_on_cloudflare')
+  })
+
   it('lets a core API through even with the paywall unconfigured', async () => {
     expect((await call('/api/mcp', '1')).headers.get('x-middleware-next')).toBe('1')
   })
@@ -82,10 +112,13 @@ describe('middleware', () => {
   it('gates the mobile host too, including the rewrite to /m', async () => {
     expect((await call('/office', '1', 'm.handsel.example')).status).toBe(503)
     expect((await call('/', '1', 'm.handsel.example')).status).toBe(503)
+    const page = await call('/', '1', 'm.handsel.example', SAFARI)
+    expect(page.headers.get('Content-Type')).toBe('text/html; charset=utf-8')
   })
 
   it('without the flag keeps the previous behavior', async () => {
     expect((await call('/office', undefined)).headers.get('x-middleware-next')).toBe('1')
+    expect((await call('/explore', undefined, undefined, SAFARI)).headers.get('x-middleware-next')).toBe('1')
     expect((await call('/', undefined, 'm.handsel.example')).headers.get('x-middleware-rewrite')).toMatch(/\/m$/)
     expect(await (await call('/api/market/index', undefined)).json()).toEqual({ error: 'x402_paywall_unconfigured' })
   })

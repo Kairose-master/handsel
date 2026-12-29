@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { paymentMiddleware } from 'x402-next'
 import { cdpFacilitator, cdpKeyFromEnv } from '@/lib/cdp-facilitator'
-import { cloudflareCoreGate, isCloudflareCoreBuild } from '@/lib/cf-core-gate'
+import { cloudflareCoreGate, coreGateResponse, isCloudflareCoreBuild } from '@/lib/cf-core-gate'
 import { x402RoutesConfig } from '@/lib/x402-catalog'
 import { x402NetworkFor } from '@/lib/x402-network'
 
@@ -58,17 +58,13 @@ const x402 = payTo ? paymentMiddleware(payTo, x402RoutesConfig(X402_NETWORK), fa
 // Unset everywhere except the Cloudflare build.
 const CF_CORE_ENV = { HANDSEL_CF_CORE: process.env.HANDSEL_CF_CORE }
 
-function refuseOutsideCloudflareCore(pathname: string): NextResponse | null {
+function refuseOutsideCloudflareCore(pathname: string, request: NextRequest): Response | null {
   const status = cloudflareCoreGate(pathname, CF_CORE_ENV)
-  if (status === null) return null
-  return NextResponse.json(
-    { error: 'unavailable_on_cloudflare', message: '이 경로는 Cloudflare 배포에 포함되지 않았습니다.' },
-    { status, headers: { 'Retry-After': '3600', 'Cache-Control': 'no-store' } },
-  )
+  return status === null ? null : coreGateResponse(pathname, request.headers.get('accept'), status)
 }
 
 export default async function middleware(request: NextRequest) {
-  const refused = refuseOutsideCloudflareCore(request.nextUrl.pathname)
+  const refused = refuseOutsideCloudflareCore(request.nextUrl.pathname, request)
   if (refused) return refused
 
   // m.<host> — the mobile surface. A phone hitting the root or the office
@@ -80,7 +76,7 @@ export default async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
   if (host.startsWith('m.') && (pathname === '/' || pathname === '/office')) {
     // /m itself is outside the Cloudflare core, so the rewrite must not dodge the gate.
-    const mobileRefused = refuseOutsideCloudflareCore('/m')
+    const mobileRefused = refuseOutsideCloudflareCore('/m', request)
     if (mobileRefused) return mobileRefused
     const url = request.nextUrl.clone()
     url.pathname = '/m'
