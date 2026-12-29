@@ -246,7 +246,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     let cancelled = false
     const load = () => getShellStatus().then((s) => !cancelled && setStatus(s)).catch(() => {})
     load()
-    const t = setInterval(load, 30_000) // keep the block number honest
+    // Keep the block number honest, but only for someone looking: this reads the database.
+    const t = setInterval(() => void (document.hidden || load()), 30_000)
     return () => {
       cancelled = true
       clearInterval(t)

@@ -60,7 +60,9 @@ present, agents belong to those users, so the operator cannot open an inbox ther
 requests, and runs, answers or rejects each one. It is server-rendered HTML
 forms, which work without JavaScript.
 
-One small script refreshes the signed-in screen every 10 seconds. It waits while
+One small script refreshes the signed-in screen every 10 seconds where the
+Durable Object holds the threads. On Postgres it has no timer, which would keep
+a serverless database awake, and refreshes when the tab is shown again. It waits while
 a field has the cursor or holds unsent text, just after a tap, key, pointer move
 or scroll, while a decision is being sent, and while the tab is hidden or
 offline. It can be paused, until the page next loads, or run at once.
@@ -121,14 +123,19 @@ only records intake and never executes.
 
 ## The skill that runs
 
-Each deployment has one. The card names the one it really has.
+The first row that fits the inbox applies. The card names the one it really has.
 
-| Deployment has | Skill | What it does |
+| The inbox has | Skill | What it does |
 |---|---|---|
-| `DATABASE_URL` | `agent-text-task` | The inbox's agent writes a text answer with its own model |
-| no `DATABASE_URL`, `AI` and `POMI_STORE` bound | `workers-ai-reply` | A small Cloudflare model drafts a text answer |
+| a signed-up user's agent on the `cloud` runtime, with a model key that works | `agent-text-task` | That agent writes a text answer with its own model |
+| no such agent, `AI` and `POMI_STORE` bound | `workers-ai-reply` | A small Cloudflare model drafts a text answer |
 | neither of those, a signing key | `record-request` | Records the request and signs a receipt |
 | none of them | none | The owner writes the reply |
+
+The operator's inbox never has such an agent, so its skill does not depend on
+`DATABASE_URL`. If the database cannot say whether a user's agent has a key, `run`
+answers `501 run_unavailable` and the request stays held: it is not handed to a
+model its owner did not choose.
 
 ### `workers-ai-reply`
 
@@ -149,7 +156,8 @@ waits for the second approval, as it is or replaced by the owner's text.
 0 turns the skill off and the next row of the table applies). `PomiStoreDO` counts
 a run before the model is called, and failed runs stay counted. Past the limit
 `run` answers `409 daily_limit`: the thread and any draft stay as they were, and
-the owner can still write the reply. It does not switch to `record-request` by
+the owner can still write the reply. Signed-up users' inboxes stop at half of the
+limit, so they cannot use up the operator's runs. It does not switch to `record-request` by
 itself, because the owner approved something else.
 
 **Cost.** Cloudflare [gives](https://developers.cloudflare.com/workers-ai/platform/pricing/)
@@ -311,15 +319,18 @@ commas, and leave `POPPY_TEST_OPERATOR_PRIVATE_JWK` unset.
 
 | Deployment has | Inboxes, blocks, threads | Used token ids |
 |---|---|---|
-| `DATABASE_URL` | Postgres | see below |
-| no `DATABASE_URL`, `POMI_STORE` bound | Durable Object | Durable Object |
+| `POMI_STORE` bound, with or without `DATABASE_URL` | Durable Object | Durable Object |
+| no binding, `DATABASE_URL` | Postgres | see below |
 | neither | 503 | 503 |
 
 Used token ids go to D1 when **`POMI_REPLAY_DB`** is bound, else to the
 `POMI_STORE` Durable Object, else signed requests get 503. Vercel has neither
 binding, so its signed surface stays closed as before. Nothing falls back to memory.
 
-Setting `DATABASE_URL` later switches to Postgres. Nothing is copied over.
+Setting `DATABASE_URL` later changes nothing here: the object keeps the operator's
+inbox and held threads. Postgres is then read only to check that a signed-up user
+owns the agent they open an inbox for, and whether that agent has a model. Nothing
+is copied between the two stores, so do not remove the binding.
 
 ### Durable Object
 

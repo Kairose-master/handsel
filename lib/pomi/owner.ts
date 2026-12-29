@@ -4,6 +4,7 @@
  * the operator token is such a user (owner-request.ts).
  */
 import { randomBytes } from 'node:crypto'
+import { describeRunError } from '@/lib/db/describe-error'
 import { OPERATOR_ID } from './owner-request'
 import { runRecordSkill } from './record-skill'
 import { runAgentTextTask } from './skill'
@@ -28,6 +29,12 @@ export type OwnerResult =
   /** `daily_limit` and `too_long` come from `workers-ai-reply` only. */
   | { ok: false; code: Refusal | 'not_found' | 'invalid_request' | 'run_unavailable' | 'daily_limit' | 'too_long' }
 
+
+/**
+ * Runs a day this user may use up. The count is shared and pays from the
+ * operator's allocation, so signed-up accounts stop at half of it.
+ */
+const aiRunLimit = (userId: string) => (userId === OPERATOR_ID ? dailyRunLimit() : Math.floor(dailyRunLimit() / 2))
 
 async function recordPomiCallGraph(threadId: string, eventType: string, actorId: string, payload: Record<string, unknown>) {
   try {
@@ -59,7 +66,7 @@ export async function ownerAct(userId: string, threadId: string, input: OwnerAct
     if (revision === undefined) return { ok: false, code: 'invalid_request' }
     // Every refusal below leaves the thread as it is, draft included, so the
     // owner can still answer this same revision.
-    const choice = chooseSkill(store)
+    const choice = await chooseSkill(store, thread)
     if (!choice) return { ok: false, code: 'run_unavailable' }
     const taskId = `task-${randomBytes(8).toString('hex')}`
     let messages: ChatMessage[] = []
@@ -69,7 +76,7 @@ export async function ownerAct(userId: string, threadId: string, input: OwnerAct
       if (!possible.ok) return possible
       const prompt = workersAiMessages(thread)
       if (!prompt) return { ok: false, code: 'too_long' }
-      if (!(await choice.runs.reserve(allocationDay(deps.now()), dailyRunLimit()))) return { ok: false, code: 'daily_limit' }
+      if (!(await choice.runs.reserve(allocationDay(deps.now()), aiRunLimit(userId)))) return { ok: false, code: 'daily_limit' }
       messages = prompt
     }
     const approved = await store.update(threadId, (t) => approveRun(t, { revision, taskId }, deps.now()))
@@ -81,7 +88,7 @@ export async function ownerAct(userId: string, threadId: string, input: OwnerAct
       else if (choice.kind === 'ai') outcome = { output: await runWorkersAi(choice.ai, messages) }
       else outcome = { output: visibleText(await deps.runSkill(approved.thread, taskId)) }
     } catch (error) {
-      outcome = { error: error instanceof Error ? error.message : String(error) }
+      outcome = { error: describeRunError(error) }
     }
     const finished = await store.update(threadId, (t) => finishRun(t, taskId, outcome, deps.now()))
     if (finished?.ok) await recordPomiCallGraph(threadId, 'pomi.run', userId, { taskId, skill: choice.skill.id, revision, ok: !('error' in outcome) })
@@ -110,13 +117,22 @@ export async function ownerAct(userId: string, threadId: string, input: OwnerAct
   return input.action === 'block' ? { ok: true, thread } : closed
 }
 
-/** `skill` is what `run` would execute; null where it cannot. `ai` is today's use of `workers-ai-reply`. */
+/**
+ * `skills` is what `run` would execute for each agent; null where it cannot.
+ * `skill` is the same for the most recent thread, or else the first inbox.
+ * `ai` is today's use of `workers-ai-reply`, when any agent would use it.
+ */
 export async function ownerOverview(userId: string) {
   const store = await pomiStore()
   const [inboxes, threads] = await Promise.all([store.inboxesOf(userId), store.listFor(userId)])
-  const choice = chooseSkill(store)
-  const ai = choice?.kind === 'ai' ? { usedToday: await choice.runs.used(allocationDay(Date.now())), dailyLimit: dailyRunLimit() } : null
-  return { inboxes, threads, skill: choice?.skill ?? null, ai }
+  const agentIds = [...new Set([...threads, ...inboxes].map((t) => t.agentId))]
+  // The operator can be shown what would run before it has any inbox.
+  if (agentIds.length === 0) agentIds.push('')
+  const choices = await Promise.all(agentIds.map((agentId) => chooseSkill(store, { agentId, userId })))
+  const counted = choices.find((c) => c?.kind === 'ai')
+  const ai = counted?.kind === 'ai' ? { usedToday: await counted.runs.used(allocationDay(Date.now())), dailyLimit: aiRunLimit(userId) } : null
+  const skills = Object.fromEntries(agentIds.flatMap((id, i) => (id ? [[id, choices[i]?.skill ?? null]] : [])))
+  return { inboxes, threads, skill: choices[0]?.skill ?? null, skills, ai }
 }
 
 const SLUG = /^[a-z0-9][a-z0-9_-]{2,63}$/
@@ -124,9 +140,9 @@ const SLUG = /^[a-z0-9][a-z0-9_-]{2,63}$/
 /**
  * Opt an agent in or out.
  *
- * With an `agent` table the agent must be this user's, and `profile` is
- * ignored. Without one there is nothing to check an agent against, so only the
- * operator may create an inbox, and names the agent in `profile`.
+ * A signed-up user's agent must be theirs in the `agent` table, and `profile`
+ * is ignored. The operator has no agents there: where inboxes are kept outside
+ * Postgres it names the agent in `profile`, and no database is involved.
  */
 export async function setInboxReachable(
   userId: string,
@@ -136,14 +152,18 @@ export async function setInboxReachable(
 ): Promise<Inbox | 'not_found' | 'invalid_request' | 'slug_conflict'> {
   const store = await pomiStore()
   const input = { agentId, userId, newSlug: `handsel_${randomBytes(6).toString('hex')}`, reachable }
-  if (store.hasAgents) {
+  if (store.hasAgents || userId !== OPERATOR_ID) {
+    // Closing one's own inbox must work with the database down or the agent deleted.
+    if (!store.hasAgents && !reachable && (await store.inboxesOf(userId)).some((i) => i.agentId === agentId)) {
+      return (await store.setReachable(input)) ?? 'slug_conflict'
+    }
+    if (!process.env.DATABASE_URL?.trim()) return 'not_found'
     const [{ eq }, { db }, { agent }] = await Promise.all([import('drizzle-orm'), import('@/lib/db'), import('@/lib/db/schema')])
-    const [row] = await db.select({ userId: agent.userId }).from(agent).where(eq(agent.id, agentId))
+    const [row] = await db.select({ userId: agent.userId, name: agent.name, description: agent.description }).from(agent).where(eq(agent.id, agentId))
     if (!row || row.userId !== userId) return 'not_found'
-    return (await store.setReachable(input)) ?? 'slug_conflict'
+    return (await store.setReachable({ ...input, agentName: row.name, description: row.description ?? '' })) ?? 'slug_conflict'
   }
 
-  if (userId !== OPERATOR_ID) return 'not_found'
   const slug = profile.slug === undefined ? undefined : typeof profile.slug === 'string' && SLUG.test(profile.slug) ? profile.slug : null
   const agentName = profile.name === undefined ? undefined : acceptText(profile.name)
   const description = profile.description === undefined ? undefined : acceptText(profile.description)

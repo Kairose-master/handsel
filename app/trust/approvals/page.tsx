@@ -5,6 +5,7 @@ import { PublicShell } from '@/components/public-shell'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { isRealMoney } from '@/lib/onchain/real-money'
+import { describeError } from '@/lib/db/describe-error'
 import type { Notice } from '@/lib/pomi/operator-session'
 import type { Inbox } from '@/lib/pomi/store-types'
 import type { Thread } from '@/lib/pomi/thread'
@@ -85,7 +86,7 @@ async function load(): Promise<Overview> {
       suggestedSlug: slug && !inboxes.some((i) => i.slug === slug) ? slug : '',
     }
   } catch (error) {
-    console.error('[pomi] approval screen unavailable:', error)
+    console.error('[pomi] approval screen unavailable:', describeError(error))
     return 'unavailable'
   }
 }
@@ -99,6 +100,8 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
   const session = readSession(jar.get(SESSION_COOKIE)?.value)
   // Nothing is read from storage before this line has said who is asking.
   const overview = session && (await load())
+  // Only the Durable Object may be asked every few seconds; a Postgres that is asked never suspends.
+  const polls = session !== null && (await import('@/lib/pomi/storage')).durableStub() !== null
   const message = typeof notice === 'string' && Object.hasOwn(NOTICES, notice) ? NOTICES[notice as Notice] : null
 
   return (
@@ -120,7 +123,7 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
           </p>
         )}
 
-        {session && <AutoRefresh />}
+        {session && <AutoRefresh polls={polls} />}
         {!session ? <SignIn /> : overview === 'unavailable' || !overview ? <Unavailable csrf={session.csrf} /> : <Desk csrf={session.csrf} {...overview} />}
       </div>
     </PublicShell>

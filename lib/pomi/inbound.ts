@@ -5,6 +5,7 @@
  * file has no path to execution or to a reply: those start in owner.ts.
  */
 import { randomBytes } from 'node:crypto'
+import { describeError } from '@/lib/db/describe-error'
 import { checkPassport } from './passport'
 import { replayGuard, type ReplayGuard } from './replay'
 import { fetchPublicJson } from './safe-fetch'
@@ -284,7 +285,7 @@ export async function handleSignedA2A(input: InboundRequest, overrides: Partial<
   } catch (error) {
     let fault = error
     if (!(fault instanceof Fault)) {
-      console.error('[pomi] inbound A2A failed:', error) // detail stays server-side
+      console.error('[pomi] inbound A2A failed:', describeError(error)) // detail stays server-side
       fault = new Fault(-32603, 'Internal error', undefined, 503)
     }
     const { code, message, reason, http } = fault as Fault

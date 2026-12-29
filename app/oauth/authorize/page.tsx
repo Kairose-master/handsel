@@ -1,4 +1,5 @@
 import { db } from '@/lib/db'
+import { describeError } from '@/lib/db/describe-error'
 import { oauthClient } from '@/lib/db/schema'
 import { eq } from 'drizzle-orm'
 import { getSession } from '@/lib/get-session'
@@ -21,10 +22,10 @@ export default async function AuthorizePage({
   const clientId = q('client_id')
   const redirectUri = q('redirect_uri')
   const scope = q('scope') || 'mcp'
-  const problem = await validate(clientId, redirectUri, q('response_type'), q('code_challenge_method'), scope)
+  const problem = await validate(clientId, redirectUri, q('response_type'), q('code_challenge_method'), scope).catch(unavailable)
 
   const session = await getSession()
-  const clientName = problem ? '' : (await db.select().from(oauthClient).where(eq(oauthClient.id, clientId)))[0]?.name ?? ''
+  const clientName = problem ? '' : await nameOf(clientId)
 
   return (
     <div className="mx-auto flex min-h-screen max-w-md flex-col justify-center p-6">
@@ -46,6 +47,21 @@ export default async function AuthorizePage({
       )}
     </div>
   )
+}
+
+/** Nothing can be granted without the database, so the page says so instead of crashing. */
+function unavailable(error: unknown) {
+  console.error('[oauth] authorize unavailable:', describeError(error))
+  return 'Sign-in and connector approval are temporarily unavailable. Try again in a moment.'
+}
+
+/** Display only: the form falls back to a generic name. */
+const nameOf = async (clientId: string) => {
+  try {
+    return (await db.select().from(oauthClient).where(eq(oauthClient.id, clientId)))[0]?.name ?? ''
+  } catch {
+    return ''
+  }
 }
 
 async function validate(clientId: string, redirectUri: string, responseType: string, challengeMethod: string, scope: string) {

@@ -107,7 +107,16 @@ const cart = (mandateId: string, total: number, intentMandateId = 'm-1', key = d
   )
 
 describe('choosing the storage', () => {
-  it('prefers Postgres when DATABASE_URL is set, even with the binding', async () => {
+  it('keeps the Durable Object and its data when DATABASE_URL is turned on', async () => {
+    const mandate = intent()
+    expect((await post({ mandate })).status).toBe(201)
+    vi.stubEnv('DATABASE_URL', 'postgres://example')
+    expect((await list()).body.mandates).toMatchObject([{ id: mandate.mandateId }])
+    expect(mocks.postgres).toBe(0)
+  })
+
+  it('uses Postgres when DATABASE_URL is set and there is no binding', async () => {
+    bind({})
     vi.stubEnv('DATABASE_URL', 'postgres://example')
     expect((await list()).status).toBe(503) // the mocked database refuses
     expect(mocks.postgres).toBe(1)

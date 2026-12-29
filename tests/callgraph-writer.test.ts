@@ -82,7 +82,16 @@ describe('emitCallGraphEvent', () => {
     expect(mocks.postgres).toBe(0)
   })
 
-  it('uses Postgres when DATABASE_URL is set', async () => {
+  it('keeps writing to the Durable Object when DATABASE_URL is turned on', async () => {
+    const first = await emitCallGraphEvent({ ...base, eventType: 'before', payload: 1 })
+    vi.stubEnv('DATABASE_URL', 'postgres://example')
+    const next = await emitCallGraphEvent({ ...base, eventType: 'after', payload: 2 })
+    expect(next!.parentHashes).toEqual([first!.eventHash])
+    expect(mocks.postgres).toBe(0)
+  })
+
+  it('uses Postgres when DATABASE_URL is set and there is no binding', async () => {
+    bindCloudflare({})
     vi.stubEnv('DATABASE_URL', 'postgres://example')
     expect(await emitCallGraphEvent({ ...base, eventType: 'e', payload: 1 })).toBeNull() // the mocked database refuses
     expect(mocks.postgres).toBe(1)

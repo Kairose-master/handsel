@@ -12,8 +12,8 @@
  * a failure refuses the call; it never falls back to "unsigned".
  *
  * Stateless: used nonces, revocation and mandate spend are rows in the store
- * /api/mandates writes to (lib/trust/storage.ts: Postgres, else the TRUST_STORE
- * Durable Object), so any instance gives the same answer. With neither, signed
+ * /api/mandates writes to (lib/trust/storage.ts: the TRUST_STORE Durable Object,
+ * else Postgres), so any instance gives the same answer. With neither, signed
  * calls are refused. The nonce is claimed and the spend reserved BEFORE the tool
  * runs. A crash in between therefore costs the caller a nonce or some allowance;
  * it cannot permit a second spend.
@@ -26,6 +26,7 @@
  */
 import { createPrivateKey, randomUUID } from 'node:crypto'
 import { emitCallGraphEvent } from '@/lib/callgraph/writer'
+import { describeError } from '@/lib/db/describe-error'
 import { hashCanonical, isRecord, verifyEnvelope, type RequestEnvelope } from '@/lib/trust/envelope'
 import { joinLabels, type TaintLabel } from '@/lib/trust/ifc'
 import { verifyIntentMandate, type IntentMandate } from '@/lib/trust/mandates'
@@ -339,7 +340,7 @@ export async function gateToolCall(
         const store = options.store ?? (await trustStorage()).gate
         await store.saveReceipt(receipt, { callerId: req.userId, mandateId })
       } catch (e) {
-        console.error('[mcp] receipt not stored:', e instanceof Error ? e.message : e)
+        console.error('[mcp] receipt not stored:', describeError(e))
       }
       await record(
         'mcp.receipt_issued',
@@ -349,7 +350,7 @@ export async function gateToolCall(
       )
       return receipt
     } catch (e) {
-      console.error('[mcp] receipt not issued:', e instanceof Error ? e.message : e)
+      console.error('[mcp] receipt not issued:', describeError(e))
       return undefined
     }
   }

@@ -1,3 +1,4 @@
+import { describeError } from '@/lib/db/describe-error'
 import { clientIp, rateLimited } from '@/lib/rate-limit'
 import { isKeyIn, isRecord, verifyEnvelope, type RequestEnvelope } from '@/lib/trust/envelope'
 import { emitMandateEvent } from '@/lib/trust/mandate-events'
@@ -35,7 +36,7 @@ export async function GET(_request: Request, { params }: Context) {
           : 'indeterminate'
     return Response.json({ mandate: view(chain[0]), status }, { headers: HEADERS })
   } catch (error) {
-    console.error('[mandates] read failed', error)
+    console.error('[mandates] read failed', describeError(error))
     return refuse(503, 'unavailable', 'Mandate store unavailable')
   }
 }
@@ -84,7 +85,7 @@ async function revoke(request: Request, { params }: Context) {
     await emitMandateEvent('mandate.revoked', row, revoker.issuerId)
     return Response.json({ mandate: view(row), status: 'revoked' }, { headers: HEADERS })
   } catch (error) {
-    console.error('[mandates] revoke failed', error)
+    console.error('[mandates] revoke failed', describeError(error))
     return refuse(503, 'unavailable', 'Mandate store unavailable')
   }
 }

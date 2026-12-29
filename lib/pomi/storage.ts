@@ -2,9 +2,14 @@
  * Which storage this deployment has. Import-light on purpose: the Postgres
  * driver and the Durable Object client load only when chosen.
  *
- *   DATABASE_URL set          Postgres (Vercel, unchanged)
- *   else POMI_STORE bound     SQLite Durable Object (Cloudflare)
+ *   POMI_STORE bound          SQLite Durable Object (Cloudflare)
+ *   else DATABASE_URL set     Postgres (Vercel, unchanged)
  *   else                      StorageUnavailable; callers answer 503
+ *
+ * The binding wins on purpose. The operator's inbox and held threads already
+ * live in that object and nothing copies them out, so turning on DATABASE_URL
+ * for accounts must not swap them for an empty Postgres. An object that fails
+ * is an error, never a reason to read the other store.
  *
  * There is deliberately no in-memory fallback: a held request that vanishes
  * with its isolate, or a jti that is forgotten, is worse than a refusal.
@@ -45,8 +50,8 @@ export function durableStub(): DurablePomiStub | null {
 
 /** Resolve per request: a Durable Object stub belongs to the request that made it. */
 export async function pomiStore(): Promise<PomiStore> {
-  if (process.env.DATABASE_URL?.trim()) return (await import('./store')).postgresPomiStore
   const stub = durableStub()
-  if (!stub) throw new StorageUnavailable()
-  return (await import('./durable-store')).durablePomiStore(stub)
+  if (stub) return (await import('./durable-store')).durablePomiStore(stub)
+  if (process.env.DATABASE_URL?.trim()) return (await import('./store')).postgresPomiStore
+  throw new StorageUnavailable()
 }

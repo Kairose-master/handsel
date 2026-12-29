@@ -3,6 +3,7 @@
  * the backend can change; the baseline is the Merkle DAG in dag.ts over
  * whichever `CallGraphStore` this deployment has.
  */
+import { describeError } from '@/lib/db/describe-error'
 import { trustStorage } from '@/lib/trust/storage'
 import { appendCallGraphEvent, type AppendEventInput, type CallGraphEvent, type CallGraphStore } from './dag'
 
@@ -48,7 +49,7 @@ export async function emitCallGraphEvent(event: AppendEventInput): Promise<CallG
     await writer.flush()
     return stored
   } catch (error) {
-    console.error('[callgraph] event not recorded:', event.eventType, error instanceof Error ? error.message : error)
+    console.error('[callgraph] event not recorded:', event.eventType, describeError(error))
     return null
   }
 }

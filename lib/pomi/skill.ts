@@ -11,7 +11,9 @@
  * one chat completion with no tools, events, settlement or score, so a
  * stranger's text cannot reach money. Other runtimes are refused.
  */
+import { describeRunError } from '@/lib/db/describe-error'
 import { fenceUntrusted, untrustedNonce, workerBriefClause } from '@/lib/untrusted-input'
+import { OPERATOR_ID } from './owner-request'
 import type { Thread } from './thread'
 
 export const EXECUTED_SKILL = {
@@ -27,6 +29,22 @@ const MAX_DRAFT_CHARS = 32_000
 
 export class SkillError extends Error {}
 
+type AgentRow = { userId: string; runtimeType: string | null; cloudBaseUrl: string | null; cloudApiKeyEnc: string | null }
+const hasOwnModel = (row: AgentRow) => row.runtimeType === 'cloud' && Boolean(row.cloudBaseUrl && row.cloudApiKeyEnc)
+
+/**
+ * Whether this inbox's agent can really answer: it exists, is its owner's, and
+ * has a model key that still decrypts. An `agent` table alone says none of that.
+ *
+ * The operator has no agent rows, so its inbox is answered without a query and
+ * its screen never wakes the database. Rejects when the database cannot answer.
+ */
+export async function agentCanAnswer({ agentId, userId }: Pick<Thread, 'agentId' | 'userId'>): Promise<boolean> {
+  if (userId === OPERATOR_ID || !process.env.DATABASE_URL?.trim()) return false
+  const row = await (await import('./agent-model')).agentModel(agentId)
+  return row !== null && row.userId === userId && row.keyWorks && hasOwnModel(row)
+}
+
 /** `thread` is the one the owner approved, not a later version of it. */
 export async function runAgentTextTask(thread: Thread, taskId: string): Promise<string> {
   // Loaded here because cards and listings import this file for EXECUTED_SKILL.
@@ -37,7 +55,7 @@ export async function runAgentTextTask(thread: Thread, taskId: string): Promise<
   ])
   const [row] = await db.select().from(agent).where(eq(agent.id, thread.agentId))
   if (!row || row.userId !== thread.userId) throw new SkillError('The agent for this inbox no longer exists.')
-  if (row.runtimeType !== 'cloud' || !row.cloudBaseUrl || !row.cloudApiKeyEnc) {
+  if (!hasOwnModel(row)) {
     throw new SkillError("Only agents on the 'cloud' runtime can run external requests. You can still write the reply yourself.")
   }
 
@@ -75,7 +93,7 @@ export async function runAgentTextTask(thread: Thread, taskId: string): Promise<
     await close({ status: 'completed', output })
     return output
   } catch (error) {
-    await close({ status: 'failed', error: error instanceof Error ? error.message : String(error) })
+    await close({ status: 'failed', error: describeRunError(error) })
     throw error
   }
 }

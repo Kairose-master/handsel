@@ -4,9 +4,8 @@ export const maxDuration = 150 // `run` waits for the agent's answer
 
 /**
  * POST /api/a2a/holds/:id { action, revision, text? }: the owner's decision.
- *   run     execute the skill on this thread: `agent-text-task` with Postgres,
- *           else `record-request`. The result stays held. 501 without
- *           Postgres and without HANDSEL_RECEIPT_SIGNING_KEY
+ *   run     execute the skill on this thread (lib/pomi/skill-choice.ts). The
+ *           result stays held. 501 when there is none to run
  *   reply   release the draft, or `text` instead of it
  *   reject  close the thread
  *   block   close it and refuse this sender from now on

@@ -1,3 +1,4 @@
+import { describeError } from '@/lib/db/describe-error'
 import { clientIp, rateLimited } from '@/lib/rate-limit'
 import { canonicalJson, isKeyIn, isNonEmptyString, isRecord } from '@/lib/trust/envelope'
 import {
@@ -54,7 +55,7 @@ export async function GET(request: Request) {
     const rows = await (await trustStorage()).mandates.list(filter, limit)
     return Response.json({ mandates: rows.map(view) }, { headers: HEADERS })
   } catch (error) {
-    console.error('[mandates] list failed', error)
+    console.error('[mandates] list failed', describeError(error))
     return respond(refusal(503, 'unavailable', 'Mandate store unavailable'))
   }
 }
@@ -104,7 +105,7 @@ export async function POST(request: Request) {
     await emitMandateEvent('mandate.registered', outcome, outcome.issuerId)
     return Response.json({ mandate: view(outcome) }, { status: 201, headers: HEADERS })
   } catch (error) {
-    console.error('[mandates] register failed', error)
+    console.error('[mandates] register failed', describeError(error))
     return respond(refusal(503, 'unavailable', 'Mandate store unavailable'))
   }
 }
