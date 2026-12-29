@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { paymentMiddleware } from 'x402-next'
 import { cdpFacilitator, cdpKeyFromEnv } from '@/lib/cdp-facilitator'
+import { cloudflareCoreGate, isCloudflareCoreBuild } from '@/lib/cf-core-gate'
 import { x402RoutesConfig } from '@/lib/x402-catalog'
 import { x402NetworkFor } from '@/lib/x402-network'
 
@@ -53,7 +54,23 @@ const facilitator = cdpKey
 // Bazaar indexes and what the paywall charges cannot drift apart.
 const x402 = payTo ? paymentMiddleware(payTo, x402RoutesConfig(X402_NETWORK), facilitator) : null
 
+// Read as a static member expression so next.config.mjs's `env` inlines it.
+// Unset everywhere except the Cloudflare build.
+const CF_CORE_ENV = { HANDSEL_CF_CORE: process.env.HANDSEL_CF_CORE }
+
+function refuseOutsideCloudflareCore(pathname: string): NextResponse | null {
+  const status = cloudflareCoreGate(pathname, CF_CORE_ENV)
+  if (status === null) return null
+  return NextResponse.json(
+    { error: 'unavailable_on_cloudflare', message: '이 경로는 Cloudflare 배포에 포함되지 않았습니다.' },
+    { status, headers: { 'Retry-After': '3600', 'Cache-Control': 'no-store' } },
+  )
+}
+
 export default async function middleware(request: NextRequest) {
+  const refused = refuseOutsideCloudflareCore(request.nextUrl.pathname)
+  if (refused) return refused
+
   // m.<host> — the mobile surface. A phone hitting the root or the office
   // gets the full-screen touch office at /m (app/(mobile)/m) instead of the
   // desktop deck; every other path behaves the same on both hosts, so
@@ -62,6 +79,9 @@ export default async function middleware(request: NextRequest) {
   const host = request.headers.get('host') ?? ''
   const { pathname } = request.nextUrl
   if (host.startsWith('m.') && (pathname === '/' || pathname === '/office')) {
+    // /m itself is outside the Cloudflare core, so the rewrite must not dodge the gate.
+    const mobileRefused = refuseOutsideCloudflareCore('/m')
+    if (mobileRefused) return mobileRefused
     const url = request.nextUrl.clone()
     url.pathname = '/m'
     return NextResponse.rewrite(url)
@@ -84,6 +104,10 @@ export default async function middleware(request: NextRequest) {
   // it (paymentMiddleware would pass them anyway, but that is its internal
   // behavior, not a contract this file should lean on).
   if (!pathname.startsWith('/api/')) return NextResponse.next()
+  // On the Cloudflare core build the middleware sees every path, and the gate
+  // above has already refused every priced one (tests/cf-core-gate.test.ts pins
+  // that). What is left is free, and must not hit the unconfigured-paywall 503.
+  if (isCloudflareCoreBuild(CF_CORE_ENV)) return NextResponse.next()
   if (!x402) {
     // Every /api/ path in the matcher is a priced route, so no method check.
     return isProduction
@@ -125,5 +149,15 @@ export const config = {
     // actually runs on the paths it rewrites.
     '/',
     '/office',
+    // Every path, on Cloudflare only, for the core gate. A matcher must be a
+    // literal, so it cannot read the build flag. Next and Vercel evaluate
+    // `has`/`missing`, and this pair contradicts itself, so there it never
+    // matches; OpenNext tests only the path pattern, so there it always does.
+    // tests/cf-core-gate.test.ts pins both halves against the installed code.
+    {
+      source: '/:path*',
+      has: [{ type: 'header', key: 'host' }],
+      missing: [{ type: 'header', key: 'host' }],
+    },
   ],
 }

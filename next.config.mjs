@@ -1,5 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Cloudflare Workers build only: inlined into middleware.ts, where it turns
+  // on the core-route gate (lib/cf-core-gate.ts).
+  ...(process.env.HANDSEL_CF_BUILD === '1' ? { env: { HANDSEL_CF_CORE: '1' } } : {}),
   images: {
     unoptimized: true,
   },

@@ -39,3 +39,4 @@ solana/.anchor/
 # OpenNext / Cloudflare build output
 .open-next
 .wrangler
+.cf-core-stash

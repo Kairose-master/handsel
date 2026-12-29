@@ -24,9 +24,9 @@
     "redteam:e2e": "tsx scripts/redteam-e2e.ts",
     "skill:sync": "node scripts/sync-skill-public.mjs",
     "verify:deployments": "node scripts/verify-deployments.mjs",
-    "cf:build": "HANDSEL_CF_BUILD=1 opennextjs-cloudflare build",
-    "cf:preview": "HANDSEL_CF_BUILD=1 opennextjs-cloudflare build && wrangler deploy --name handsel-preview",
-    "cf:deploy": "HANDSEL_CF_BUILD=1 opennextjs-cloudflare build && wrangler deploy --name handsel"
+    "cf:build": "node scripts/cf-core-build.mjs",
+    "cf:preview": "npm run cf:build && wrangler deploy --name handsel-preview",
+    "cf:deploy": "npm run cf:build && wrangler deploy --name handsel"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.111.0",

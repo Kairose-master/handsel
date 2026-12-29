@@ -1,0 +1,56 @@
+{
+  "keepRouteFiles": [
+    "page.tsx",
+    "start/page.tsx",
+    "trust/page.tsx",
+    "(dashboard)/dashboard/page.tsx",
+    "sign-in/page.tsx",
+    "sign-up/page.tsx",
+    "oauth/authorize/page.tsx"
+  ],
+  "keepRoutePrefixes": [
+    "api/a2a",
+    "api/agents/[id]/card",
+    "api/mcp",
+    "api/receipts",
+    "api/mandates",
+    "api/callgraph",
+    "api/harness",
+    "api/x402",
+    "api/auth",
+    "api/me",
+    "api/signin",
+    "api/signout",
+    "api/signup",
+    ".well-known",
+    "api/oauth"
+  ],
+  "allowPathPrefixes": [
+    "/start",
+    "/trust",
+    "/dashboard",
+    "/sign-in",
+    "/sign-up",
+    "/.well-known",
+    "/api/a2a",
+    "/api/mcp",
+    "/api/receipts",
+    "/api/mandates",
+    "/api/callgraph",
+    "/api/harness",
+    "/api/x402",
+    "/api/auth",
+    "/api/me",
+    "/api/signin",
+    "/api/signout",
+    "/api/signup",
+    "/api/oauth",
+    "/oauth/authorize"
+  ],
+  "allowExactPaths": [
+    "/"
+  ],
+  "allowPathPatterns": [
+    "^/api/agents/[^/]+/card/?$"
+  ]
+}
