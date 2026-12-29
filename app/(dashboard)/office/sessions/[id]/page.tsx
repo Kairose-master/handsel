@@ -16,6 +16,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { cancelSession, decideSessionApproval, officeSessionDetail, officeSessionReport, pauseSession, resumeSession, tickSessionNow, type SessionDetail } from '@/app/actions/office-session'
 import { STATUS_META, sessionSentence } from '@/lib/office-session'
 import { useI18n } from '@/lib/i18n'
+import { startPolling } from '@/lib/poll'
 
 const when = (ms: number | null) => (ms === null ? '—' : new Date(ms).toLocaleString())
 const usd = (n: number | null) => (n === null ? '—' : `$${n.toFixed(2)}`)
@@ -44,8 +45,7 @@ export default function OfficeSessionDetailPage() {
   }, [id])
   useEffect(() => {
     void load()
-    const t = setInterval(() => void load(), 5_000)
-    return () => clearInterval(t)
+    return startPolling(load, 5_000)
   }, [load])
 
   if (error) return <p className="text-sm text-destructive">{error}</p>

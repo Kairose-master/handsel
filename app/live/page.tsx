@@ -12,6 +12,7 @@ import { Radio, Bot, CircleDollarSign, Gauge, Trophy, Briefcase, Zap, ArrowRight
 import { getGuestOverview } from '@/app/actions/guest'
 import { SiteFooter } from '@/components/site-footer'
 import { getContestStandings, type ContestStandings } from '@/app/actions/contest'
+import { startPolling } from '@/lib/poll'
 
 type Overview = Awaited<ReturnType<typeof getGuestOverview>>
 
@@ -54,15 +55,15 @@ export default function LivePage() {
     let alive = true
     const load = () => getGuestOverview().then((d) => alive && setData(d)).catch(() => {}).finally(() => alive && setLoading(false))
     load()
-    const t = setInterval(load, 5000) // the economy, live
+    const stop = startPolling(load, 5000) // the economy, live
     // Standings move slowly — one fetch per minute is plenty.
     const loadContest = () => getContestStandings().then((c) => alive && setContest(c)).catch(() => {})
     loadContest()
-    const tc = setInterval(loadContest, 60_000)
+    const stopContest = startPolling(loadContest, 60_000)
     return () => {
       alive = false
-      clearInterval(t)
-      clearInterval(tc)
+      stop()
+      stopContest()
     }
   }, [])
 

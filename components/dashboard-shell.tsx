@@ -41,6 +41,7 @@ import { SiteFooter } from "@/components/site-footer"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { LanguageSwitcher, useI18n } from "@/lib/i18n"
 import { Readout, StatusDot } from "@/components/deck"
+import { startPolling } from "@/lib/poll"
 
 type ShellStatus = Awaited<ReturnType<typeof getShellStatus>>
 
@@ -247,10 +248,10 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     const load = () => getShellStatus().then((s) => !cancelled && setStatus(s)).catch(() => {})
     load()
     // Keep the block number honest, but only for someone looking: this reads the database.
-    const t = setInterval(() => void (document.hidden || load()), 30_000)
+    const stop = startPolling(load, 30_000)
     return () => {
       cancelled = true
-      clearInterval(t)
+      stop()
     }
   }, [])
 

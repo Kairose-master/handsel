@@ -21,7 +21,7 @@
  * number. Status colors, action guards (the `lapsed` rule especially) and
  * the templates section carry over unchanged.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import {
   Loader2,
@@ -54,6 +54,7 @@ import { BpmnViewer } from '@/components/bpmn-viewer'
 import { useI18n } from '@/lib/i18n'
 import { LiveTaskProgress } from '@/components/live-task-progress'
 import { LABOR_MARKET_BPMN_XML } from '@/lib/bpmn/labor-market'
+import { startPolling } from '@/lib/poll'
 
 type Job = {
   id: number
@@ -221,8 +222,6 @@ export default function JobsPage() {
   const [deliverableKind, setDeliverableKind] = useState('text')
   const [requiredCaps, setRequiredCaps] = useState<string[]>([])
 
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
-
   const refresh = useCallback(async () => {
     const [jobData, templateData] = await Promise.all([getJobs(), getTemplates()])
     setConfigured(jobData.configured)
@@ -245,10 +244,7 @@ export default function JobsPage() {
   // Poll so a job flips from "agent is working" to "Submitted" (with real
   // output) automatically, without the user having to click anything.
   useEffect(() => {
-    pollRef.current = setInterval(() => refresh().catch(() => {}), 4000)
-    return () => {
-      if (pollRef.current) clearInterval(pollRef.current)
-    }
+    return startPolling(refresh, 4000)
   }, [refresh])
 
   const provisioned = myAgents.filter((a) => a.provisioned)

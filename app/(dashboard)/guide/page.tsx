@@ -33,6 +33,7 @@ import {
 } from '@/app/actions/guide'
 import { useI18n } from '@/lib/i18n'
 import { mcpUrl } from '@/lib/origin'
+import { startPolling } from '@/lib/poll'
 
 type Progress = Awaited<ReturnType<typeof getGuideProgress>>
 
@@ -269,18 +270,18 @@ function StepAction({
         if (dead) return
         setTaskState(st)
         if (st && (st.status === 'completed' || st.status === 'failed')) {
-          clearInterval(timer)
+          stop()
           onChanged()
         }
       } catch {
         /* transient — the next tick tries again */
       }
     }
-    const timer = setInterval(tick, 2000)
+    const stop = startPolling(tick, 2000)
     tick()
     return () => {
       dead = true
-      clearInterval(timer)
+      stop()
     }
   }, [taskId, onChanged])
 
@@ -452,8 +453,7 @@ export default function GuidePage() {
 
   useEffect(() => {
     load()
-    const timer = setInterval(load, 8000) // steps check themselves off live
-    return () => clearInterval(timer)
+    return startPolling(load, 8000) // steps check themselves off live
   }, [load])
 
   const doneCount = progress ? STEPS.filter((s) => s.doneWhen(progress)).length : 0

@@ -18,6 +18,7 @@ import { Check, X, Loader2, Workflow, Plug, ShieldCheck } from 'lucide-react'
 import { decideSessionApproval, officeSessionOverview, type SessionOverview } from '@/app/actions/office-session'
 import { STATUS_META } from '@/lib/office-session'
 import { useI18n } from '@/lib/i18n'
+import { startPolling } from '@/lib/poll'
 
 const usd = (n: number) => `$${n.toFixed(2)}`
 const when = (ms: number | null) => (ms === null ? '—' : new Date(ms).toLocaleTimeString())
@@ -37,8 +38,7 @@ export function OfficeControlStrip({ slot = 1 }: { slot?: number }) {
   }, [slot, t])
   useEffect(() => {
     void load()
-    const t = setInterval(() => void load(), 15_000)
-    return () => clearInterval(t)
+    return startPolling(load, 15_000)
   }, [load])
 
   if (error) return <p className="text-xs text-destructive">{error}</p>

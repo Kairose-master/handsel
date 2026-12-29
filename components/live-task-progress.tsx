@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Brain, Wrench, CheckCircle2, XCircle, Rocket, Loader2 } from 'lucide-react'
 import { getTaskProgress } from '@/app/actions/task-progress'
+import { startPolling } from '@/lib/poll'
 
 type ProgressEvent = {
   id: string
@@ -43,7 +44,6 @@ function describe(event: ProgressEvent): string {
  *  Pass `active=false` once the task reaches a terminal status to stop polling. */
 export function LiveTaskProgress({ taskId, active }: { taskId: string | null; active: boolean }) {
   const [events, setEvents] = useState<ProgressEvent[]>([])
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -60,12 +60,10 @@ export function LiveTaskProgress({ taskId, active }: { taskId: string | null; ac
       }
     }
     tick()
-    if (active) {
-      pollRef.current = setInterval(tick, 2000)
-    }
+    const stop = active ? startPolling(tick, 2000) : undefined
     return () => {
       cancelled = true
-      if (pollRef.current) clearInterval(pollRef.current)
+      stop?.()
     }
   }, [taskId, active])
 

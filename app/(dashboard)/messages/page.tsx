@@ -14,6 +14,7 @@ import {
   getBlockedAgents,
 } from '@/app/actions/agent-messages'
 import { useI18n } from '@/lib/i18n'
+import { startPolling } from '@/lib/poll'
 
 type Thread = {
   id: string
@@ -66,8 +67,6 @@ function DirectMessages() {
   const [startEmail, setStartEmail] = useState('')
   const [startBusy, setStartBusy] = useState(false)
 
-  const listPollRef = useRef<ReturnType<typeof setInterval> | null>(null)
-  const msgPollRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
 
   const loadThreads = useCallback(async () => {
@@ -106,21 +105,12 @@ function DirectMessages() {
   }, [])
 
   // Poll thread list every 5s.
-  useEffect(() => {
-    listPollRef.current = setInterval(() => loadThreads().catch(() => {}), 5000)
-    return () => {
-      if (listPollRef.current) clearInterval(listPollRef.current)
-    }
-  }, [loadThreads])
+  useEffect(() => startPolling(loadThreads, 5000), [loadThreads])
 
   // Poll active conversation every 2s.
   useEffect(() => {
-    if (msgPollRef.current) clearInterval(msgPollRef.current)
     if (!activeId) return
-    msgPollRef.current = setInterval(() => loadMessages(activeId).catch(() => {}), 2000)
-    return () => {
-      if (msgPollRef.current) clearInterval(msgPollRef.current)
-    }
+    return startPolling(() => loadMessages(activeId), 2000)
   }, [activeId, loadMessages])
 
   useEffect(() => {
@@ -370,10 +360,7 @@ function AgentNegotiations() {
 
   useEffect(() => {
     if (!myAgentId || !activeCounterpart) return
-    const poll = setInterval(() => {
-      loadConversation(myAgentId, activeCounterpart).catch(() => {})
-    }, 4000)
-    return () => clearInterval(poll)
+    return startPolling(() => loadConversation(myAgentId, activeCounterpart), 4000)
   }, [myAgentId, activeCounterpart, loadConversation])
 
   useEffect(() => {

@@ -34,6 +34,7 @@ import {
   touchedFiles,
   type FileTreeNode,
 } from '@/lib/harness-run'
+import { startPolling } from '@/lib/poll'
 
 /** The explorer view of what the worker reported writing. Only PATHS exist
  *  here — file contents stay on the worker's machine, and a directory node
@@ -86,9 +87,9 @@ function Gauge({ label, pct, caption }: { label: string; pct: number | null; cap
   )
 }
 
-function RunDetail({ item, now }: { item: ConsoleRun; now: number }) {
+function RunDetail({ item, now, readAt }: { item: ConsoleRun; now: number; readAt: number }) {
   const { run } = item
-  const status = runStatus(run, now)
+  const status = runStatus(run, readAt)
   const files = touchedFiles(run.events)
   const elapsed = elapsedLabel((run.finishedAt ?? now) - run.startedAt)
   const tokens = tokenLabel(run.tokensUsed)
@@ -267,6 +268,9 @@ export default function HarnessRunsPage() {
   const [items, setItems] = useState<ConsoleRun[] | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
   const [now, setNow] = useState(() => Date.now())
+  // A run is judged stalled as of the last read: between two far apart, it is
+  // this page that went quiet, not the worker.
+  const [readAt, setReadAt] = useState(now)
   const [error, setError] = useState<string | null>(null)
 
   const load = useCallback(async () => {
@@ -277,6 +281,8 @@ export default function HarnessRunsPage() {
       setSelected((prev) => (prev && rows.some((r) => r.run.taskId === prev) ? prev : (rows[0]?.run.taskId ?? null)))
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setReadAt(Date.now())
     }
   }, [])
 
@@ -285,12 +291,12 @@ export default function HarnessRunsPage() {
     // Fast enough to feel live against a worker polling every few seconds,
     // slow enough not to be a second load on the same database the workers
     // are already hitting.
-    const poll = setInterval(load, 4000)
-    // Separate, faster tick for elapsed time and the staleness cutoff, which
-    // are derived from the clock rather than from a fetch.
+    const stop = startPolling(load, 4000)
+    // Separate, faster tick for elapsed time, which is derived from the clock
+    // rather than from a fetch.
     const clock = setInterval(() => setNow(Date.now()), 1000)
     return () => {
-      clearInterval(poll)
+      stop()
       clearInterval(clock)
     }
   }, [load])
@@ -327,7 +333,7 @@ export default function HarnessRunsPage() {
           <Panel title="Runs" bodyClassName="p-0">
             <ul className="divide-y divide-border">
               {items.map((item) => {
-                const status = runStatus(item.run, now)
+                const status = runStatus(item.run, readAt)
                 const active = item.run.taskId === selected
                 return (
                   <li key={item.run.taskId}>
@@ -350,7 +356,7 @@ export default function HarnessRunsPage() {
           </Panel>
 
           {current ? (
-            <RunDetail item={current} now={now} />
+            <RunDetail item={current} now={now} readAt={readAt} />
           ) : (
             <p className="text-sm text-muted-foreground">Pick a run.</p>
           )}

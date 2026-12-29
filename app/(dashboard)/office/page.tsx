@@ -107,6 +107,7 @@ import {
 } from '@/lib/office-world-data'
 import './game/office.css'
 import './game/office-tactical.css'
+import { startPolling } from '@/lib/poll'
 
 const POLL_MS = 12_000
 
@@ -2554,10 +2555,10 @@ function OfficeWorldPanel({ slot }: { slot: number }) {
       }
     }
     poll()
-    const interval = setInterval(poll, POLL_MS)
+    const stop = startPolling(poll, POLL_MS)
     return () => {
       dead = true
-      clearInterval(interval)
+      stop()
     }
   }, [slot, pollTrigger])
 
@@ -2803,10 +2804,10 @@ function CompanyHqBar() {
     // Slower than the roster poll on purpose — this reads every agent's
     // on-chain balance plus the gas pool source, heavier than a status
     // snapshot, and a HUD strip does not need second-by-second freshness.
-    const interval = setInterval(poll, 60_000)
+    const stop = startPolling(poll, 60_000)
     return () => {
       dead = true
-      clearInterval(interval)
+      stop()
     }
   }, [])
 
@@ -2980,6 +2981,8 @@ function OfficeTabs({
 function DeskRun({ agentId }: { agentId: string }) {
   const [item, setItem] = useState<ConsoleRun | null>(null)
   const [now, setNow] = useState(() => Date.now())
+  // Stalled is judged as of the last read, not of a clock that outruns it.
+  const [readAt, setReadAt] = useState(now)
 
   useEffect(() => {
     let dead = false
@@ -2988,21 +2991,21 @@ function DeskRun({ agentId }: { agentId: string }) {
       getAgentRun(agentId)
         .then((r) => !dead && setItem(r))
         .catch(() => {})
+        .finally(() => !dead && setReadAt(Date.now()))
     load()
-    const poll = setInterval(load, 4000)
-    // Separate tick: elapsed time and the staleness cutoff come from the
-    // clock, not from a fetch.
+    const stop = startPolling(load, 4000)
+    // Separate tick: elapsed time comes from the clock, not from a fetch.
     const clock = setInterval(() => setNow(Date.now()), 1000)
     return () => {
       dead = true
-      clearInterval(poll)
+      stop()
       clearInterval(clock)
     }
   }, [agentId])
 
   if (!item) return null
   const { run } = item
-  const status = runStatus(run, now)
+  const status = runStatus(run, readAt)
   const files = touchedFiles(run.events)
 
   return (

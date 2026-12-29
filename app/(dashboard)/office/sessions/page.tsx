@@ -36,6 +36,7 @@ import { NOTIFIABLE_EVENTS, describeBinding } from '@/lib/session-tools'
 import { POLICY_PRESETS, PRESET_BLURBS, type PolicyPreset } from '@/lib/approval-policy'
 import { metricLines, metricsSentence } from '@/lib/office-metrics'
 import { STATUS_META, type SessionKind, type SessionStatus } from '@/lib/office-session'
+import { startPolling } from '@/lib/poll'
 
 const TONE: Record<SessionStatus, string> = {
   draft: 'text-muted-foreground',
@@ -79,8 +80,7 @@ export default function OfficeSessionsPage() {
   }, [slot, t])
   useEffect(() => {
     void load()
-    const t = setInterval(() => void load(), 15_000)
-    return () => clearInterval(t)
+    return startPolling(load, 15_000)
   }, [load])
 
   return (

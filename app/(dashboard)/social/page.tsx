@@ -11,7 +11,7 @@
  * and only for jobs a human approved (the fingerprint recorded at approval
  * is re-checked at publish time).
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   approveSocial,
   createSocialDraft,
@@ -21,6 +21,7 @@ import {
   submitSocialDraft,
 } from '@/app/actions/social'
 import type { SocialJob, SocialJobKind, SocialJobPayload } from '@/lib/social/social-job'
+import { startPolling } from '@/lib/poll'
 
 const STATUS_STYLES: Record<string, string> = {
   DRAFT: 'bg-muted text-muted-foreground',
@@ -51,7 +52,6 @@ export default function SocialDeskPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   // create form
   const [showCreate, setShowCreate] = useState(false)
@@ -79,10 +79,7 @@ export default function SocialDeskPage() {
 
   // Poll so a job visibly walks QUEUED → … → PUBLISHED without clicking.
   useEffect(() => {
-    pollRef.current = setInterval(() => refresh().catch(() => {}), 5000)
-    return () => {
-      if (pollRef.current) clearInterval(pollRef.current)
-    }
+    return startPolling(refresh, 5000)
   }, [refresh])
 
   const run = async (key: string, fn: () => Promise<{ ok: boolean; error?: string }>) => {

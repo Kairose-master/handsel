@@ -39,6 +39,7 @@ import {
 import { BROADCAST_SCOPES, type BroadcastScope } from '@/lib/agent-broadcast'
 import { layoutNetwork, type NetworkEdge, type NetworkNode } from '@/lib/agent-network'
 import { EDGE_COLOR, LIVE_PULSE_MS, NetworkCanvas } from './NetworkCanvas'
+import { startPolling } from '@/lib/poll'
 
 const POLL_MS = 15_000
 
@@ -109,8 +110,7 @@ export default function NetworkPage() {
 
   useEffect(() => {
     void load()
-    const id = setInterval(() => void load(), POLL_MS)
-    return () => clearInterval(id)
+    return startPolling(load, POLL_MS)
   }, [load])
 
   // Memoised so the empty-array fallbacks do not produce a fresh identity
