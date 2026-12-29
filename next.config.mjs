@@ -6,6 +6,9 @@ const nextConfig = {
   // The /examples routes read docs/test-scenarios/*.md; make sure those files
   // ship in the serverless bundle even if a route ever renders dynamically.
   outputFileTracingIncludes: {
+    // Cloudflare Workers: pg loads pg-cloudflare's workerd build (dist/index.js),
+    // which Next's file tracing otherwise drops in favour of dist/empty.js.
+    '/*': ['./node_modules/.pnpm/pg-cloudflare@*/node_modules/pg-cloudflare/dist/**', './node_modules/.pnpm/pg-cloudflare@*/node_modules/pg-cloudflare/esm/**'],
     '/examples': ['./docs/test-scenarios/**'],
     '/examples/[slug]': ['./docs/test-scenarios/**'],
     '/api/mcp': ['./docs/test-scenarios/**'],
@@ -29,6 +32,15 @@ const nextConfig = {
       { source: '/.well-known/agent.json', destination: '/api/a2a/agent-card' },
       { source: '/.well-known/agent-card.json', destination: '/api/a2a/agent-card' },
     ]
+  },
+}
+
+nextConfig.turbopack = {
+  ...(nextConfig.turbopack ?? {}),
+  resolveAlias: {
+    ...(nextConfig.turbopack?.resolveAlias ?? {}),
+    // Cloudflare Workers build only: drop the 3.5 MB x402 browser paywall bundle.
+    ...(process.env.HANDSEL_CF_BUILD === '1' ? { 'x402/paywall': './cloudflare/x402-paywall-stub.mjs' } : {}),
   },
 }
 

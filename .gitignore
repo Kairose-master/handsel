@@ -35,3 +35,7 @@ desktop-office/src-tauri/target/
 desktop-office/src-tauri/gen/
 solana/target/
 solana/.anchor/
+
+# OpenNext / Cloudflare build output
+.open-next
+.wrangler
