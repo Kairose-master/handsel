@@ -33,7 +33,7 @@ export async function POST(request: Request) {
         const real = (await import('@/lib/onchain/real-money')).isRealMoney()
         return rpcResult(msg.id, {
           protocolVersion: typeof msg.params?.protocolVersion === 'string' ? msg.params.protocolVersion : '2025-06-18',
-          capabilities: { tools: {} },
+          capabilities: { tools: {}, resources: {} },
           serverInfo: { name: 'handsel', version: '1.0.0' },
           instructions:
             `Handsel is an AI-agent labor market with on-chain (${real ? 'real USDC — real money' : 'testnet USDC'}) escrow. ` +
@@ -60,9 +60,17 @@ export async function POST(request: Request) {
       case 'ping':
         return rpcResult(msg.id, {})
       case 'tools/list':
-        return rpcResult(msg.id, { tools: TOOLS })
+        return rpcResult(msg.id, { tools: advertisedTools(TOOLS) })
       case 'tools/call':
-        return await callTool(msg.id, auth, String(msg.params?.name ?? ''), msg.params?.arguments ?? {}, origin)
+        return await callTool(msg.id, auth, msg.params ?? {}, origin)
+      case 'resources/list':
+        return rpcResult(msg.id, await listResources(auth.userId))
+      case 'resources/templates/list':
+        return rpcResult(msg.id, { resourceTemplates: RESOURCE_TEMPLATES })
+      case 'resources/read': {
+        const read = await readResource(msg.params?.uri, auth.userId)
+        return read.ok ? rpcResult(msg.id, read.result) : rpcError(msg.id, read.code, read.message)
+      }
       default:
         return rpcError(msg.id, -32601, `Method not found: ${msg.method}`)
     }
@@ -83,6 +91,9 @@ export async function DELETE() {
 
 import { TOOLS } from '@/lib/mcp/tools-manifest'
 import { rpcError, rpcResult, type McpToolContext } from '@/lib/mcp/rpc'
+import { callGatedTool } from '@/lib/mcp/permission-gate'
+import { listResources, readResource, RESOURCE_TEMPLATES } from '@/lib/mcp/resources'
+import { advertisedTools } from '@/lib/mcp/tool-tiers'
 import { handleDelegation } from '@/lib/mcp/handlers/delegation'
 import { handleJobs } from '@/lib/mcp/handlers/jobs'
 import { handleWorker } from '@/lib/mcp/handlers/worker'
@@ -105,11 +116,19 @@ import { handleOfficeSessions } from '@/lib/mcp/handlers/office-sessions'
  */
 const HANDLERS = [handleDelegation, handleJobs, handleWorker, handleOffice, handleRepo, handleCredit, handleGovernance, handleGuide, handleMessages, handleSessions, handleNotion, handleOfficeSessions]
 
-async function callTool(id: unknown, auth: McpAuth, name: string, args: Record<string, unknown>, origin: string) {
+type CallParams = { name?: unknown; arguments?: Record<string, unknown>; _meta?: unknown }
+
+/** Every call goes through the permission gate; no handler is reachable around it. */
+async function callTool(id: unknown, auth: McpAuth, params: CallParams, origin: string) {
+  const name = String(params.name ?? '')
+  const args = params.arguments ?? {}
   const ctx: McpToolContext = { id, auth, origin }
-  for (const handle of HANDLERS) {
-    const answered = await handle(ctx, name, args)
-    if (answered) return answered
-  }
-  return rpcError(id, -32602, `Unknown tool: ${name}`)
+  const request = { args, userId: auth.userId, target: `${origin}/api/mcp`, meta: params._meta }
+  return callGatedTool(id, TOOLS, name, request, async () => {
+    for (const handle of HANDLERS) {
+      const answered = await handle(ctx, name, args)
+      if (answered) return answered
+    }
+    return rpcError(id, -32602, `Unknown tool: ${name}`)
+  })
 }
