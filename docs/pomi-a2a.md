@@ -58,7 +58,12 @@ present, agents belong to those users, so the operator cannot open an inbox ther
 
 `/trust/approvals` is for the operator: it opens and closes inboxes, lists
 requests, and runs, answers or rejects each one. It is server-rendered HTML
-forms with no client script.
+forms, which work without JavaScript.
+
+One small script refreshes the signed-in screen every 10 seconds. It waits while
+a field has the cursor or holds unsent text, just after a tap, key, pointer move
+or scroll, while a decision is being sent, and while the tab is hidden or
+offline. It can be paused, until the page next loads, or run at once.
 
 - Sign in by posting `POMI_OWNER_TOKEN` once. The answer is a
   `__Host-pomi_operator` cookie (`HttpOnly`, `Secure`, `SameSite=Strict`, 8
@@ -86,7 +91,7 @@ curl -X POST "$BASE/api/a2a/inbox" -H "$AUTH" -H "$JSON" \
 # 2. A signed message to $BASE/api/a2a/agents/handsel_front is now held. Read id and revision.
 curl "$BASE/api/a2a/holds" -H "$AUTH"
 
-# 3. Run record-request, check thread.draft in the answer, then release that draft.
+# 3. Run the skill, check thread.draft in the answer, then release that draft.
 curl -X POST "$BASE/api/a2a/holds/<id>" -H "$AUTH" -H "$JSON" -d '{"action":"run","revision":1}'
 curl -X POST "$BASE/api/a2a/holds/<id>" -H "$AUTH" -H "$JSON" -d '{"action":"reply","revision":1}'
 
@@ -96,8 +101,8 @@ curl -X POST "$BASE/api/a2a/holds/<id>" -H "$AUTH" -H "$JSON" \
 curl -X POST "$BASE/api/a2a/holds/<id>" -H "$AUTH" -H "$JSON" -d '{"action":"reject"}'
 ```
 
-Without Postgres, `run` needs `HANDSEL_RECEIPT_SIGNING_KEY`. If that is missing
-or malformed it answers `501 run_unavailable`, the thread stays held at the same
+Without Postgres, `run` needs the `AI` binding or `HANDSEL_RECEIPT_SIGNING_KEY`.
+With neither usable it answers `501 run_unavailable`, the thread stays held at the same
 revision so step 3's other choices still work, and the inbox's card says that
 the owner writes the reply.
 
@@ -121,8 +126,48 @@ Each deployment has one. The card names the one it really has.
 | Deployment has | Skill | What it does |
 |---|---|---|
 | `DATABASE_URL` | `agent-text-task` | The inbox's agent writes a text answer with its own model |
-| no `DATABASE_URL`, a signing key | `record-request` | Records the request and signs a receipt |
-| neither | none | The owner writes the reply |
+| no `DATABASE_URL`, `AI` and `POMI_STORE` bound | `workers-ai-reply` | A small Cloudflare model drafts a text answer |
+| neither of those, a signing key | `record-request` | Records the request and signs a receipt |
+| none of them | none | The owner writes the reply |
+
+### `workers-ai-reply`
+
+`lib/pomi/workers-ai-skill.ts`. After the owner approves the request, one chat
+completion on Cloudflare Workers AI drafts a plain-text reply. The reply still
+waits for the second approval, as it is or replaced by the owner's text.
+
+- **No tools and no payments.** The model gets only the conversation, fenced as
+  untrusted text. It cannot carry out what was asked, and its draft can be wrong.
+- The model is `@cf/ibm-granite/granite-4.0-h-micro` unless
+  `POMI_WORKERS_AI_MODEL` names another. Cloudflare
+  [retired](https://developers.cloudflare.com/changelog/post/2026-05-08-planned-model-deprecations/)
+  `@cf/meta/llama-3.1-8b-instruct` on 2026-05-30.
+- A prompt over 20,000 bytes (about 6,000 Korean characters) is refused with
+  `409 too_long`. An answer cut off at 512 tokens is a failed run, not a draft.
+
+**Daily limit.** 40 runs per UTC day, or `POMI_WORKERS_AI_DAILY_CAP` (at most 100;
+0 turns the skill off and the next row of the table applies). `PomiStoreDO` counts
+a run before the model is called, and failed runs stay counted. Past the limit
+`run` answers `409 daily_limit`: the thread and any draft stay as they were, and
+the owner can still write the reply. It does not switch to `record-request` by
+itself, because the owner approved something else.
+
+**Cost.** Cloudflare [gives](https://developers.cloudflare.com/workers-ai/platform/pricing/)
+each account 10,000 neurons a day. A run on the default model uses at most about
+36, so 100 runs use about 3,600. For a dearer model the limit is lowered until a
+day's worst case fits in 4,800: 24 runs for `@cf/google/gemma-4-26b-a4b-it`, and
+one for a model whose price the code does not know. 4,800 because preview and
+production count separately but share the account's allocation. Anything else on
+the account that uses Workers AI shares it too. Past it, Workers Free refuses and
+**Workers Paid bills**.
+
+**Not on yet.** `cloudflare/wrangler.pages.jsonc` has no `AI` binding. Add it at
+the top level for preview, and again under `env.production`, because wrangler does
+not inherit it:
+
+```jsonc
+"ai": { "binding": "AI" }
+```
 
 ### `record-request`
 
@@ -177,6 +222,9 @@ agent auto-reply, and records the run in `agent_tasks`.
 | `POPPY_ALLOWED_OPERATORS` | no | Comma-separated operator `client_id` URLs. Empty means none |
 | `POMI_ERC8004_REGISTRY` | no | `eip155:<chainId>:<address>`, Base Sepolia or Ethereum Sepolia only |
 | `POMI_ERC8004_RPC_URL` | if it holds a key | RPC for that chain |
+| `POMI_ERC8004_MODE` | no | `opt_in` (default) or `required`. Any other value means `required` |
+| `POMI_WORKERS_AI_MODEL` | no | Workers AI model for `workers-ai-reply` |
+| `POMI_WORKERS_AI_DAILY_CAP` | no | Its runs per UTC day: 0 to 100, default 40 |
 | `PUBLIC_ORIGIN` | no | Existing. Must be the public HTTPS origin; tokens are bound to it |
 
 Checking a caller's request
@@ -314,11 +362,40 @@ npx wrangler secret put POMI_OWNER_TOKEN -c cloudflare/wrangler.pages.jsonc --en
 - **Not configured:** callers are not checked. The owner sees
   `passport: "not_checked"`. This is looser than the specification, which
   always requires a passport.
-- **Configured:** a passport is required. The card must claim the registry, and
-  `tokenURI(agentId)` must lead to a registration document that names the same
-  card. Only then is `passport: "verified"` recorded. Any failure is a 403.
-- Mainnet registries are refused.
-- Handsel's own cards do not claim a Pomi passport.
+- **Configured, `opt_in` (default):** a caller whose card claims nothing in this
+  registry is held like any other, as `not_checked`. A caller that does claim it
+  is checked: `tokenURI(agentId)` must lead to a registration document that names
+  the same card. Then `passport: "verified"` is recorded; otherwise it is a 403.
+- **Configured, `required`:** the same check, and no claim is a 403 too.
+- A claim that cannot be confirmed is refused, also when the RPC is down or the
+  document is on `ipfs://`, which is not fetched. `https:` and `data:` work.
+- `verified` says which registration a card belongs to. It does not vouch for the
+  caller, and every message still needs both approvals.
+- Only chain 84532 (Base Sepolia) and 11155111 (Ethereum Sepolia) are accepted.
+  With any other registry, or only one of the two settings, every caller is refused.
+
+The official IdentityRegistry has the same address on both testnets
+([erc-8004-contracts](https://github.com/erc-8004/erc-8004-contracts)). For Base Sepolia:
+
+```sh
+POMI_ERC8004_REGISTRY=eip155:84532:0x8004A818BFB912233c491871b3d84c89A494BD9e
+POMI_ERC8004_RPC_URL=https://sepolia.base.org   # public and rate-limited
+```
+
+### Registering Handsel
+
+Not done, and Handsel's own cards claim no registration. Checking callers does not
+need it. It would take:
+
+1. A wallet for this alone, with a little Base Sepolia ETH from a faucet for gas.
+   It owns the registration.
+2. A registration document at a public HTTPS URL, of type
+   `https://eips.ethereum.org/EIPS/eip-8004#registration-v1`, whose `services`
+   has an `A2A` entry with the exact card URL.
+3. A `register(...)` transaction with that URL on the registry above, which
+   assigns the `agentId`. Then add `{ agentId, agentRegistry }` to the document.
+4. A code change so that the card claims the same pair (`withErc8004Extension`
+   in `lib/pomi/vendor/inbound.ts`) before it is signed.
 
 ## Known gaps
 
@@ -328,7 +405,9 @@ npx wrangler secret put POMI_OWNER_TOKEN -c cloudflare/wrangler.pages.jsonc --en
   metadata. `app/api/oauth/metadata/route.ts` does not yet. Until
   `protected_resources: [origin]` is added there, a conforming client should
   reject discovery.
-- **No notification.** The approval screen shows new requests only when reloaded.
+- **No notification.** New requests appear only on an open approval screen.
+- **The owner cannot pick a skill.** The approval routes take no `skill`, so
+  `record-request` is not selectable while `workers-ai-reply` is on.
 - **The approval screen is the operator's only.** Signed-up owners on a Postgres
   deployment still use the API.
 - **Sign-in attempts are limited per instance**, so the token must be long and random.
@@ -353,7 +432,8 @@ npx wrangler secret put POMI_OWNER_TOKEN -c cloudflare/wrangler.pages.jsonc --en
 | `lib/pomi/thread.ts` | Approval state machine, pure |
 | `lib/pomi/inbound.ts`, `poppy.ts` | The two protocols; neither can execute or reply |
 | `lib/pomi/owner.ts` | The only code that starts a run or releases a reply |
-| `lib/pomi/skill.ts`, `record-skill.ts` | The two skills |
+| `lib/pomi/skill.ts`, `workers-ai-skill.ts`, `record-skill.ts` | The three skills |
+| `lib/pomi/skill-choice.ts` | Which of them this deployment runs |
 | `lib/pomi/operator-session.ts`, `app/trust/approvals/`, `app/api/a2a/approvals/` | Approval screen, its cookie and form checks |
 | `lib/pomi/test-operator.ts`, `test-operator-client.ts` | Handsel's own test operator, and a command-line caller for it |
 | `lib/pomi/owner-request.ts`, `owner-session.ts` | Operator token and session sign-in |
@@ -366,6 +446,8 @@ npx wrangler secret put POMI_OWNER_TOKEN -c cloudflare/wrangler.pages.jsonc --en
 | `tests/pomi-durable-store.test.ts` | The same without Postgres, with the operator token |
 | `tests/pomi-interop.test.ts` | Upstream Poppy operator against the handlers, with the test operator's own documents |
 | `tests/pomi-approvals.test.ts` | `record-request` and the approval screen |
+| `tests/pomi-workers-ai.test.ts` | `workers-ai-reply`, its daily limit, and the choice of skill |
+| `tests/pomi-passport-optin.test.ts` | ERC-8004 modes |
 
 `lib/harness/hanul-peer-bridge.ts`, formerly `pomi-a2a-bridge.ts`, translates
 Hanul peer messages and is unrelated to this protocol.

@@ -11,10 +11,12 @@
  * material that IS presented is verified in either mode and at every tier, and
  * a failure refuses the call; it never falls back to "unsigned".
  *
- * Stateless: used nonces, revocation and mandate spend are rows in Postgres,
- * so any instance gives the same answer. The nonce is claimed and the spend
- * reserved BEFORE the tool runs. A crash in between therefore costs the caller
- * a nonce or some allowance; it cannot permit a second spend.
+ * Stateless: used nonces, revocation and mandate spend are rows in the store
+ * /api/mandates writes to (lib/trust/storage.ts: Postgres, else the TRUST_STORE
+ * Durable Object), so any instance gives the same answer. With neither, signed
+ * calls are refused. The nonce is claimed and the spend reserved BEFORE the tool
+ * runs. A crash in between therefore costs the caller a nonce or some allowance;
+ * it cannot permit a second spend.
  *
  * Whose key? The caller is already an account (OAuth). A mandate counts only if
  * that account registered it — a `consent_mandates` row with the same id, key
@@ -23,98 +25,17 @@
  * integrity and freshness, not identity, so it may only name the account.
  */
 import { createPrivateKey, randomUUID } from 'node:crypto'
+import { emitCallGraphEvent } from '@/lib/callgraph/writer'
 import { hashCanonical, isRecord, verifyEnvelope, type RequestEnvelope } from '@/lib/trust/envelope'
 import { joinLabels, type TaintLabel } from '@/lib/trust/ifc'
 import { verifyIntentMandate, type IntentMandate } from '@/lib/trust/mandates'
-import { issueSignedReceipt, type ReceiptStatus, type SignedReceipt } from '@/lib/trust/receipts'
+import { issueSignedReceipt, receiptSigningKey, type ReceiptStatus, type SignedReceipt } from '@/lib/trust/receipts'
+import { trustStorage, type GateMandate, type GateStore } from '@/lib/trust/storage'
 import { rpcError, toolText, withResultMeta } from './rpc'
 import { detectSchemaDrift, toolPolicy, type ToolSchema, type ToolTier } from './tool-tiers'
 
-// ── durable facts a signature cannot carry ─────────────────────────────────
-
-export interface StoredMandate {
-  issuerId: string
-  mandateType: string
-  publicKey: string
-  signature: string
-  revoked: boolean
-  spentTodayMicroUsdc: number
-}
-
-type ReceiptOwner = { callerId: string; mandateId?: string }
-
-export interface TrustStore {
-  /** Atomic check-and-record. True when the nonce had already been used. */
-  claimNonce(envelope: RequestEnvelope, owner: ReceiptOwner): Promise<boolean>
-  findMandate(mandateId: string): Promise<StoredMandate | null>
-  /** Atomically add to the mandate's spend. False if revoked meanwhile or over
-   *  cap. `consent_mandates` records no date for its counter and nothing here
-   *  resets it, so until something does, a "daily" cap acts as a lifetime cap:
-   *  too strict, never too loose. */
-  reserveSpend(mandateId: string, amountMicroUsdc: number, maxDailyMicroUsdc: number): Promise<boolean>
-  saveReceipt(receipt: SignedReceipt, owner: ReceiptOwner): Promise<void>
-}
-
-/** `signed_receipts.nonce` is unique, which makes that table the nonce ledger.
- *  A claimed nonce is a row with an empty signature until its receipt lands. */
-export const postgresTrustStore: TrustStore = {
-  async claimNonce(e, owner) {
-    const { db } = await import('@/lib/db')
-    const { signedReceipt } = await import('@/lib/db/schema-trust')
-    const claimed = await db
-      .insert(signedReceipt)
-      .values({
-        receiptId: randomUUID(),
-        requestId: e.requestId,
-        target: e.target,
-        action: e.action,
-        reqHash: e.reqHash,
-        nonce: e.nonce,
-        resultHash: '',
-        status: 'indeterminate',
-        mandateId: owner.mandateId ?? null,
-        callerId: owner.callerId,
-        serverSignature: '',
-        serverPublicKey: '',
-        issuedAt: new Date(),
-      })
-      .onConflictDoNothing({ target: signedReceipt.nonce })
-      .returning({ nonce: signedReceipt.nonce })
-    return claimed.length === 0
-  },
-
-  async findMandate(mandateId) {
-    const { db } = await import('@/lib/db')
-    const { consentMandate } = await import('@/lib/db/schema-trust')
-    const { eq } = await import('drizzle-orm')
-    const [row] = await db.select().from(consentMandate).where(eq(consentMandate.id, mandateId))
-    return row ? { ...row, revoked: row.revokedAt !== null } : null
-  },
-
-  async reserveSpend(mandateId, amount, maxDaily) {
-    const { db } = await import('@/lib/db')
-    const { consentMandate: m } = await import('@/lib/db/schema-trust')
-    const { and, eq, isNull, sql } = await import('drizzle-orm')
-    const reserved = await db
-      .update(m)
-      .set({ spentTodayMicroUsdc: sql`${m.spentTodayMicroUsdc} + ${amount}` })
-      .where(and(eq(m.id, mandateId), isNull(m.revokedAt), sql`${m.spentTodayMicroUsdc} + ${amount} <= ${maxDaily}`))
-      .returning({ id: m.id })
-    return reserved.length === 1
-  },
-
-  async saveReceipt(r, owner) {
-    const { db } = await import('@/lib/db')
-    const { signedReceipt } = await import('@/lib/db/schema-trust')
-    const { eq } = await import('drizzle-orm')
-    const row = { ...r, issuedAt: new Date(r.issuedAt), mandateId: owner.mandateId ?? null, callerId: owner.callerId }
-    // Only an empty claim can be filled in; a signed receipt is never rewritten.
-    await db
-      .insert(signedReceipt)
-      .values(row)
-      .onConflictDoUpdate({ target: signedReceipt.nonce, set: row, setWhere: eq(signedReceipt.serverSignature, '') })
-  },
-}
+export { postgresTrustStore } from '@/lib/trust/postgres-gate'
+export type { GateMandate as StoredMandate, GateStore as TrustStore } from '@/lib/trust/storage'
 
 // ── how much would this call spend? ────────────────────────────────────────
 
@@ -218,7 +139,8 @@ export interface GateRequest {
 export interface GateOptions {
   /** Overrides `MCP_STRICT_ENVELOPE`. */
   strict?: boolean
-  store?: TrustStore
+  /** Overrides `trustStorage().gate`. */
+  store?: GateStore
   /** Overrides `HANDSEL_RECEIPT_SIGNING_KEY`. PKCS#8 PEM. */
   signingKey?: string
   resolveSpend?: typeof resolveToolSpend
@@ -227,7 +149,8 @@ export interface GateOptions {
 
 export type GateDecision =
   | { allowed: true; tier: ToolTier; schemaHash: string; envelope?: RequestEnvelope; mandateId?: string }
-  | { allowed: false; tier?: ToolTier; schemaHash?: string; code: string; reason: string }
+  /** `mandateId` only once the account is known to have registered it. */
+  | { allowed: false; tier?: ToolTier; schemaHash?: string; code: string; reason: string; mandateId?: string }
 
 export function strictEnvelopeRequired(): boolean {
   return process.env.MCP_STRICT_ENVELOPE?.trim().toLowerCase() === 'true'
@@ -235,12 +158,13 @@ export function strictEnvelopeRequired(): boolean {
 
 export async function authorizeToolCall(req: GateRequest, options: GateOptions = {}): Promise<GateDecision> {
   const { tool, args, userId, target } = req
-  const { store = postgresTrustStore, resolveSpend = resolveToolSpend, strict = strictEnvelopeRequired() } = options
+  const { resolveSpend = resolveToolSpend, strict = strictEnvelopeRequired() } = options
   const now = options.now ?? Date.now()
 
   const policy = toolPolicy(tool.name)
   const base = policy ? { tier: policy.tier, schemaHash: policy.schemaHash } : {}
-  const refuse = (code: string, reason: string): GateDecision => ({ allowed: false, ...base, code, reason })
+  let registeredId: string | undefined
+  const refuse = (code: string, reason: string): GateDecision => ({ allowed: false, ...base, code, reason, mandateId: registeredId })
 
   const drift = detectSchemaDrift(tool.name, tool)
   if (!policy || drift.drifted) return refuse('schema_drift', `this tool's definition is not the reviewed one (${drift.reason})`)
@@ -261,6 +185,13 @@ export async function authorizeToolCall(req: GateRequest, options: GateOptions =
     return refuse('mandate_required', 'the spending mandate behind this envelope was not presented')
   }
 
+  let store: GateStore
+  try {
+    store = options.store ?? (await trustStorage()).gate
+  } catch {
+    return refuse('trust_store_unavailable', 'signed calls cannot be checked because the trust store is unavailable')
+  }
+
   let spend: { mandate: IntentMandate; amount: number } | undefined
   if (mandate !== undefined) {
     if (!isRecord(mandate) || typeof mandate.mandateId !== 'string') return refuse('malformed', 'mandate is not a valid object')
@@ -268,7 +199,7 @@ export async function authorizeToolCall(req: GateRequest, options: GateOptions =
     // One link of a chain says nothing about the parent's limits.
     if (mandate.parentMandateId !== undefined) return refuse('sub_delegation_unsupported', 'sub-delegated mandates are not accepted here yet')
 
-    let row: StoredMandate | null
+    let row: GateMandate | null
     let amount: number | null
     try {
       row = await store.findMandate(mandate.mandateId)
@@ -278,6 +209,7 @@ export async function authorizeToolCall(req: GateRequest, options: GateOptions =
     if (!row || row.mandateType !== 'intent' || row.issuerId !== userId || mandate.principalId !== userId || row.signature !== mandate.signature) {
       return refuse('mandate_unregistered', 'this account has not registered that mandate')
     }
+    registeredId = mandate.mandateId
     try {
       amount = await resolveSpend(tool.name, args, userId)
     } catch {
@@ -333,11 +265,6 @@ export interface ToolResponseMeta {
   refused?: string
 }
 
-function signingKeyFrom(options: GateOptions): string | undefined {
-  const raw = options.signingKey ?? process.env.HANDSEL_RECEIPT_SIGNING_KEY
-  return raw?.trim() ? raw.trim().replace(/\\n/g, '\n') : undefined
-}
-
 function isSigningKey(pem: string): boolean {
   try {
     return createPrivateKey(pem).asymmetricKeyType === 'ed25519'
@@ -354,17 +281,36 @@ export async function gateToolCall(
   run: () => Promise<Response>,
   options: GateOptions = {},
 ): Promise<Response> {
-  const refused = (code: string, reason: string, d: Partial<Pick<ToolResponseMeta, 'tier' | 'schemaHash'>> = {}) =>
-    withResultMeta(toolText(id, `Refused before running (${code}): ${reason}.`, true), {
+  /**
+   * The call graph is public by task id, so what a call may write to is limited:
+   * a mandate's graph only for the account that registered it, otherwise a graph
+   * named by a nonce this call alone holds. Ids a caller merely claims are not used.
+   */
+  const record = (eventType: string, taskId: string, payload: Record<string, unknown>, more: { ifcLabel?: TaintLabel; receiptId?: string; parentHashes?: string[] } = {}) =>
+    emitCallGraphEvent({
+      taskId,
+      eventType,
+      actorId: req.userId,
+      ifcLabel: 'trusted_system',
+      ...more,
+      payload: { tool: req.tool.name, ...payload },
+      metadata: { tool: req.tool.name, ...payload },
+    })
+
+  const refused = async (code: string, reason: string, d: Partial<Pick<ToolResponseMeta, 'tier' | 'schemaHash'>> & { mandateId?: string } = {}) => {
+    const callId = `server:${randomUUID()}`
+    await record('mcp.tool_denied', d.mandateId ?? `mcp:${callId}`, { callId, code, tier: d.tier })
+    return withResultMeta(toolText(id, `Refused before running (${code}): ${reason}.`, true), {
       trust: 'trusted_system',
       tier: d.tier,
       schemaHash: d.schemaHash,
       refused: code,
     } satisfies ToolResponseMeta)
+  }
 
   // Before anything is claimed or spent: a key that cannot sign is a broken
   // deployment, and finding out after the money moved is too late.
-  const key = signingKeyFrom(options)
+  const key = receiptSigningKey(options.signingKey)
   const wantsReceipt = key !== undefined && ((toolPolicy(req.tool.name)?.tier ?? 3) >= 2 || (isRecord(req.meta) && req.meta.envelope !== undefined))
   if (wantsReceipt && !isSigningKey(key)) return refused('receipt_key_invalid', 'the server receipt key is misconfigured')
 
@@ -377,7 +323,10 @@ export async function gateToolCall(
     ? { requestId: envelope.requestId, reqHash: envelope.reqHash, nonce: envelope.nonce }
     : { requestId: randomUUID(), reqHash: hashCanonical(req.args), nonce: `server:${randomUUID()}` }
 
-  const receiptFor = async (status: ReceiptStatus, result: unknown): Promise<SignedReceipt | undefined> => {
+  const taskId = mandateId ?? `mcp:${correlation.nonce}`
+  const allowed = await record('mcp.tool_allowed', taskId, { ...correlation, tier, schemaHash })
+
+  const receiptFor = async (status: ReceiptStatus, result: unknown, ifcLabel: TaintLabel = 'untrusted_data'): Promise<SignedReceipt | undefined> => {
     if (!wantsReceipt) return undefined
     try {
       const receipt = issueSignedReceipt(
@@ -386,9 +335,18 @@ export async function gateToolCall(
       )
       // The tool has run. Losing our copy must not hide its answer, and the
       // caller holds the signed one; the nonce is already claimed either way.
-      await (options.store ?? postgresTrustStore)
-        .saveReceipt(receipt, { callerId: req.userId, mandateId })
-        .catch((e) => console.error('[mcp] receipt not stored:', e instanceof Error ? e.message : e))
+      try {
+        const store = options.store ?? (await trustStorage()).gate
+        await store.saveReceipt(receipt, { callerId: req.userId, mandateId })
+      } catch (e) {
+        console.error('[mcp] receipt not stored:', e instanceof Error ? e.message : e)
+      }
+      await record(
+        'mcp.receipt_issued',
+        taskId,
+        { nonce: receipt.nonce, status, resultHash: receipt.resultHash },
+        { ifcLabel, receiptId: receipt.receiptId, parentHashes: allowed ? [allowed.eventHash] : undefined },
+      )
       return receipt
     } catch (e) {
       console.error('[mcp] receipt not issued:', e instanceof Error ? e.message : e)
@@ -417,7 +375,7 @@ export async function gateToolCall(
   // Error text can quote an RPC node or a remote server.
   const output = toolPolicy(req.tool.name)?.output ?? 'untrusted_data'
   const trust = joinLabels(output, errored ? 'untrusted_data' : 'trusted_system')
-  return withResultMeta(response, { trust, tier, schemaHash, receipt: await receiptFor(status, body.result) } satisfies ToolResponseMeta)
+  return withResultMeta(response, { trust, tier, schemaHash, receipt: await receiptFor(status, body.result, trust) } satisfies ToolResponseMeta)
 }
 
 /** Find the tool, gate it, run it. An unknown name keeps its old answer. */

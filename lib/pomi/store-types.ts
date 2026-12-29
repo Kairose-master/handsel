@@ -15,6 +15,12 @@ export type Inbox = {
 export interface PomiStore {
   /** Whether the `agent` table is here too: it holds agent ownership and model keys. */
   readonly hasAgents: boolean
+  /** Workers AI runs per UTC day. Absent with Postgres, where the agent's own model answers. */
+  readonly aiRuns?: {
+    /** Count one run atomically. False once `limit` runs are used that day. */
+    reserve(day: string, limit: number): Promise<boolean>
+    used(day: string): Promise<number>
+  }
   /** Public name and description of the inbox's agent. Null when it is gone. */
   agentOf(inbox: Inbox): Promise<{ agentName: string; description: string | null } | null>
   inbox(slug: string): Promise<Inbox | null>

@@ -4,7 +4,7 @@ import path from 'node:path'
 import { NextRequest } from 'next/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { cloudflareCoreGate, isCloudflareCoreBuild, isCoreAllowedPath } from '@/lib/cf-core-gate'
+import { cloudflareCoreGate, isCloudflareCoreBuild, isCoreAllowedPath, isPricedPath } from '@/lib/cf-core-gate'
 import { X402_RESOURCES } from '@/lib/x402-catalog'
 
 const ON = { HANDSEL_CF_CORE: '1' }
@@ -13,11 +13,15 @@ const CORE = [
   '/.well-known/agent.json', '/api/mcp', '/api/a2a', '/api/receipts/verify', '/api/mandates',
   '/api/callgraph/x', '/api/harness/hanul', '/api/x402/catalog', '/api/auth/session', '/api/me',
   '/api/signin', '/api/signout', '/api/signup', '/api/agents/abc/card', '/api/agents/abc/card/',
+  '/.well-known/receipt-keys.json', '/admin', '/admin/access', '/admin/treasury',
+  '/api/admin/health', '/api/admin/i18n', '/api/admin/job-diag',
+  '/api/agents/abc/report', '/api/jobs/external', '/api/market/index', '/api/storefront/venture-lab/commission',
 ]
 const EXCLUDED = [
-  '/admin', '/admin/access', '/api', '/api/admin/health', '/api/agents/abc/report', '/api/agents/abc/card/x',
+  '/administrator', '/api', '/api/admin', '/api/admin/migrate', '/api/admin/healthy', '/api/admin/set-faucet-key',
+  '/api/agents/abc/report/x', '/api/agents/abc/card/x', '/api/jobs', '/api/jobs/external/x', '/api/storefront/a/b/commission',
   '/api/agents/a/b/card', '/api/cron/settle', '/api/media', '/startup', '/trusted', '/icons',
-  '/api/admin/logo.png', '/api/media.json', '/api/jobs/external', '/api/market/index',
+  '/api/admin/logo.png', '/api/media.json', '/api/market', '/api/webhooks/instagram', '/api/mail/inbound',
 ]
 const STATIC = [
   '/_next/static/chunks/a.js', '/_next/image', '/favicon.ico', '/robots.txt', '/sitemap.xml', '/icon',
@@ -47,10 +51,11 @@ describe('cloudflareCoreGate', () => {
     expect(cloudflareCoreGate(p, ON)).toBe(503)
   })
 
-  it('admits no priced route, because the core build skips the paywall', () => {
+  it('knows every priced route as priced, so the middleware charges for it', () => {
     const priced = X402_RESOURCES.map((r) => r.route.split(' ')[1].replace('*', 'x'))
     expect(priced.length).toBeGreaterThan(0)
-    expect(priced.filter(isCoreAllowedPath)).toEqual([])
+    expect(priced.filter((p) => !isPricedPath(p) || !isCoreAllowedPath(p))).toEqual([])
+    for (const free of ['/api/agents/a/card', '/api/storefront', '/api/storefront/commission/tok']) expect(isPricedPath(free)).toBe(false)
   })
 })
 
@@ -65,7 +70,7 @@ describe('middleware', () => {
   }
 
   it('refuses an excluded path with the explicit 503', async () => {
-    const res = await call('/admin/access', '1')
+    const res = await call('/startup', '1')
     expect(res.status).toBe(503)
     expect(res.headers.get('Retry-After')).toBe('3600')
     expect(res.headers.get('Cache-Control')).toBe('no-store')
@@ -78,7 +83,7 @@ describe('middleware', () => {
   const SAFARI = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
 
   it('answers a browser page request with a self-contained Korean page', async () => {
-    const res = await call('/admin/access', '1', undefined, SAFARI)
+    const res = await call('/startup', '1', undefined, SAFARI)
     expect(res.status).toBe(503)
     expect(res.headers.get('Content-Type')).toBe('text/html; charset=utf-8')
     expect(res.headers.get('Retry-After')).toBe('3600')
@@ -93,11 +98,11 @@ describe('middleware', () => {
   })
 
   it.each([
-    ['/api/admin/health', SAFARI],
-    ['/api/admin/health', undefined],
-    ['/admin/access', undefined],
-    ['/admin/access', '*/*'],
-    ['/admin/access', 'application/json'],
+    ['/api/admin/migrate', SAFARI],
+    ['/api/admin/migrate', undefined],
+    ['/startup', undefined],
+    ['/startup', '*/*'],
+    ['/startup', 'application/json'],
   ])('keeps UTF-8 JSON for %s with Accept %s', async (pathname, accept) => {
     const res = await call(pathname, '1', undefined, accept)
     expect(res.status).toBe(503)

@@ -48,6 +48,17 @@ export function x402NetworkFor(chainName: string | undefined | null): X402Networ
   return chainName === 'base' ? 'base' : 'base-sepolia'
 }
 
+const TESTNETS: readonly string[] = ['sepolia', 'giwa-sepolia', 'base-sepolia']
+
+/**
+ * The network the Cloudflare deployment may settle on: Base Sepolia, or null
+ * when it must not sell at all. An allowlist, so mainnet and any chain name
+ * this file does not know both refuse instead of taking test money for them.
+ */
+export function cloudflareX402Network(chainName: string | undefined | null): 'base-sepolia' | null {
+  return !chainName || TESTNETS.includes(chainName) ? 'base-sepolia' : null
+}
+
 /**
  * Does this route's price fund escrow the platform then spends?
  *

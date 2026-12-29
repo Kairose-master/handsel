@@ -106,9 +106,21 @@ const CORE_PREFIXES = [
   '/api/worker',
   '/api/world',
   '/api/xrpl',
+  '/admin',
+  // Only these admin APIs. The others move funds, sign with platform keys or
+  // rewrite data, and stay off Cloudflare (cloudflare/README.md).
+  '/api/admin/health',
+  '/api/admin/i18n',
+  '/api/admin/job-diag',
 ] as const
 
 const AGENT_CARD = /^\/api\/(?:agents\/(?:register|messages(?:\/poll)?|[^/]+(?:\/(?:card|badge\.svg|credit-history|events|tasks(?:\/[^/]+)?))?)|storefront(?:\/commission\/[^/]+)?)\/?$/
+
+/** Paid over x402. Admitted here only because middleware.ts charges for every one of them. */
+const PRICED =
+  /^\/api\/(?:agents\/[^/]+\/report|jobs\/external|market\/index|storefront\/[^/]+\/commission)\/?$/
+
+export const isPricedPath = (pathname: string): boolean => PRICED.test(pathname)
 
 const STATIC_PREFIXES = ['/_next', '/favicon', '/robots.txt', '/sitemap.xml', '/icon', '/apple-icon'] as const
 const STATIC_EXTENSION =
@@ -123,7 +135,7 @@ export function isCloudflareCoreBuild(env: CoreGateEnv): boolean {
 export function isCoreAllowedPath(pathname: string): boolean {
   if (pathname === '/') return true
   if (CORE_PREFIXES.some((p) => isUnder(pathname, p))) return true
-  if (AGENT_CARD.test(pathname)) return true
+  if (AGENT_CARD.test(pathname) || isPricedPath(pathname)) return true
   // An extension proves nothing about an API route: /api/admin/x.png is still
   // an API request, so only the lists above can admit it.
   if (isUnder(pathname, '/api')) return false

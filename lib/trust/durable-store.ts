@@ -1,4 +1,5 @@
 /** `TrustStorage` over the `TrustStoreDO` Durable Object (durable-object.ts). */
+import { randomUUID } from 'node:crypto'
 import type { CallGraphEvent } from '@/lib/callgraph/dag'
 import type { EscrowHyperedge } from '@/lib/callgraph/hypergraph'
 import type { StoredEdge, StoredEvent, StoredMandate, TrustStoreObject } from './durable-object'
@@ -74,6 +75,33 @@ export function durableTrustStorage(stub: DurableTrustStub): TrustStorage {
         return row && toMandate(row)
       },
     },
+    gate: {
+      // An unsigned receipt row holds the nonce until its receipt lands, as in postgres-gate.ts.
+      claimNonce: async (e, owner) =>
+        !(await stub.insertReceipt({
+          receiptId: randomUUID(),
+          requestId: e.requestId,
+          target: e.target,
+          action: e.action,
+          reqHash: e.reqHash,
+          nonce: e.nonce,
+          resultHash: '',
+          status: 'indeterminate',
+          mandateId: owner.mandateId ?? null,
+          callerId: owner.callerId,
+          serverSignature: '',
+          serverPublicKey: '',
+          issuedAt: Date.now(),
+        })),
+      async findMandate(id) {
+        const [row] = (await stub.mandateChain(id, 1)).chain
+        return row ? { ...toMandate(row), revoked: row.revokedAt !== null } : null
+      },
+      reserveSpend: async (id, amount, maxDaily) => stub.reserveSpend(id, amount, maxDaily),
+      async saveReceipt(receipt, owner) {
+        await stub.saveReceipt({ ...receipt, mandateId: owner.mandateId ?? null, callerId: owner.callerId })
+      },
+    },
     receipts: {
       async get(id) {
         const row = await stub.receipt(id)
@@ -91,6 +119,7 @@ export function durableTrustStorage(stub: DurableTrustStub): TrustStorage {
         }),
       find: async (taskId, eventHashes) => (await stub.events(taskId, [...eventHashes])).map(toEvent),
       listByTask: async (taskId) => (await stub.eventsOf(taskId)).map(toEvent),
+      recent: async (taskId, limit) => (await stub.recentEvents(taskId, limit)).map(toEvent),
     },
     hyperedges: {
       insert: async (edge) => stub.insertEdge({ ...edge, createdAt: edge.createdAt.getTime(), updatedAt: edge.updatedAt.getTime() }),

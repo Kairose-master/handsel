@@ -1,6 +1,6 @@
 {
   "$schema": "../node_modules/wrangler/config-schema.json",
-  // The public entry point. Deploy after the two Workers it binds to.
+  // The public entry point. Deploy after the three Workers it binds to.
   // Top level = preview.
   "name": "handsel-preview",
   "main": "router-worker.mjs",
@@ -8,7 +8,8 @@
   "assets": { "directory": ".dist/pages/assets", "binding": "ASSETS" },
   "services": [
     { "binding": "PAGES", "service": "handsel-preview-pages" },
-    { "binding": "API", "service": "handsel-preview-api" }
+    { "binding": "API", "service": "handsel-preview-api" },
+    { "binding": "ADMIN", "service": "handsel-preview-admin" }
   ],
   "workers_dev": true,
   "preview_urls": true,
@@ -20,7 +21,8 @@
       "name": "handsel",
       "services": [
         { "binding": "PAGES", "service": "handsel-pages" },
-        { "binding": "API", "service": "handsel-api" }
+        { "binding": "API", "service": "handsel-api" },
+        { "binding": "ADMIN", "service": "handsel-admin" }
       ]
     }
   }

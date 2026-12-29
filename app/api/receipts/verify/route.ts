@@ -1,6 +1,6 @@
 import { clientIp, rateLimited } from '@/lib/rate-limit'
-import { isNonEmptyString, isRecord } from '@/lib/trust/envelope'
-import { verifyReceipt, type SignedReceipt } from '@/lib/trust/receipts'
+import { isKeyIn, isNonEmptyString, isRecord } from '@/lib/trust/envelope'
+import { receiptPublicKey, verifyReceipt, type ReceiptPublicKey, type SignedReceipt } from '@/lib/trust/receipts'
 
 const MAX_BODY_BYTES = 64 * 1024
 const HEADERS = { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' }
@@ -19,8 +19,12 @@ const refuse = (status: number, code: string, reason: string) =>
  *
  * 200 only when every check asked for passed; an invalid receipt is 422. Read
  * the flags: without `expectedRequest`, `correlated` is false and the receipt
- * may answer someone else's request; without `trustedServerKeys`,
- * `signerPinned` is false and anyone may have signed it.
+ * may answer someone else's request; while `signerPinned` is false anyone may
+ * have signed it.
+ *
+ * Without `trustedServerKeys`, a receipt signed by this deployment's published
+ * key (/.well-known/receipt-keys.json) is pinned to it, and `verifiedBy` names
+ * the key. Any other signer is still checked, and reported as not pinned.
  */
 export async function POST(request: Request) {
   // Abuse damping only; no trust decision depends on this in-memory counter.
@@ -54,6 +58,21 @@ export async function POST(request: Request) {
     return refuse(400, 'malformed', 'maxAgeMs must be a non-negative number')
   }
 
-  const result = verifyReceipt(receipt as SignedReceipt, expectedRequest, { trustedServerKeys, maxAgeMs })
-  return Response.json(result, { status: result.valid ? 200 : 422, headers: HEADERS })
+  const own = trustedServerKeys === undefined ? ownKeyBehind(receipt) : null
+  const result = verifyReceipt(receipt as SignedReceipt, expectedRequest, { trustedServerKeys: own ? [own.pem] : trustedServerKeys, maxAgeMs })
+  const verifiedBy = own && result.valid ? { source: 'deployment', kid: own.kid, alg: own.alg, pem: own.pem } : undefined
+  return Response.json({ ...result, verifiedBy }, { status: result.valid ? 200 : 422, headers: HEADERS })
+}
+
+/** This deployment's key, if the receipt names it as its signer. */
+function ownKeyBehind(receipt: unknown): ReceiptPublicKey | null {
+  if (!isRecord(receipt) || !isNonEmptyString(receipt.serverPublicKey)) return null
+  try {
+    const own = receiptPublicKey()
+    return own && isKeyIn(receipt.serverPublicKey, [own.pem]) ? own : null
+  } catch (error) {
+    // Pins nothing, and `signerPinned: false` says so.
+    console.error('[receipts] own key unavailable:', error instanceof Error ? error.message : 'unknown')
+    return null
+  }
 }

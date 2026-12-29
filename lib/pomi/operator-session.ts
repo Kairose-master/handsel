@@ -57,7 +57,7 @@ export type Notice =
   | 'signed_out' | 'bad_token' | 'expired' | 'cross_site' | 'rate_limited' | 'unavailable' | 'invalid_request'
   | 'inbox_saved' | 'slug_conflict' | 'inbox_refused'
   | 'ran' | 'run_failed' | 'replied' | 'rejected'
-  | 'run_unavailable' | 'not_found' | 'stale' | 'busy' | 'closed' | 'no_text'
+  | 'run_unavailable' | 'daily_limit' | 'too_long' | 'not_found' | 'stale' | 'busy' | 'closed' | 'no_text'
 
 /** Back to the screen with a GET, so reloading never repeats a decision. */
 export function backToScreen(notice?: Notice, cookie?: string): Response {

@@ -5,11 +5,13 @@
  */
 import { randomBytes } from 'node:crypto'
 import { OPERATOR_ID } from './owner-request'
-import { RECORD_SKILL, receiptSigningKey, runRecordSkill } from './record-skill'
-import { EXECUTED_SKILL, runAgentTextTask } from './skill'
+import { runRecordSkill } from './record-skill'
+import { runAgentTextTask } from './skill'
+import { chooseSkill } from './skill-choice'
 import { pomiStore } from './storage'
 import type { Inbox, PomiStore } from './store-types'
 import { acceptText, approveReply, approveRun, finishRun, reject, visibleText, type Refusal, type RunOutcome, type Thread } from './thread'
+import { allocationDay, dailyRunLimit, runWorkersAi, workersAiMessages, type ChatMessage } from './workers-ai-skill'
 
 export type OwnerDeps = { store: PomiStore; runSkill: typeof runAgentTextTask; now: () => number }
 
@@ -21,7 +23,30 @@ export type OwnerAction = {
   /** `reply` only: the owner's own text, sent instead of the draft. */
   text?: string
 }
-export type OwnerResult = { ok: true; thread: Thread } | { ok: false; code: Refusal | 'not_found' | 'invalid_request' | 'run_unavailable' }
+export type OwnerResult =
+  | { ok: true; thread: Thread }
+  /** `daily_limit` and `too_long` come from `workers-ai-reply` only. */
+  | { ok: false; code: Refusal | 'not_found' | 'invalid_request' | 'run_unavailable' | 'daily_limit' | 'too_long' }
+
+
+async function recordPomiCallGraph(threadId: string, eventType: string, actorId: string, payload: Record<string, unknown>) {
+  try {
+    const [{ emitCallGraphEvent }, { hashCanonical }] = await Promise.all([
+      import('@/lib/callgraph/writer'),
+      import('@/lib/trust/envelope'),
+    ])
+    await emitCallGraphEvent({
+      taskId: threadId,
+      eventType,
+      actorId,
+      payloadHash: hashCanonical(payload),
+      ifcLabel: 'user_approved',
+      metadata: payload,
+    })
+  } catch {
+    // Optional telemetry: never break an owner decision if trust storage is absent.
+  }
+}
 
 export async function ownerAct(userId: string, threadId: string, input: OwnerAction, overrides: Partial<OwnerDeps> = {}): Promise<OwnerResult> {
   const deps: OwnerDeps = { store: await pomiStore(), runSkill: runAgentTextTask, now: Date.now, ...overrides }
@@ -32,24 +57,34 @@ export async function ownerAct(userId: string, threadId: string, input: OwnerAct
 
   if (input.action === 'run') {
     if (revision === undefined) return { ok: false, code: 'invalid_request' }
-    // Without the agent's row and model key only `record-request` can run, and
-    // without a signing key nothing can. The thread then stays as it is, so the
+    // Every refusal below leaves the thread as it is, draft included, so the
     // owner can still answer this same revision.
-    const signingKey = store.hasAgents ? null : receiptSigningKey()
-    if (!store.hasAgents && !signingKey) return { ok: false, code: 'run_unavailable' }
+    const choice = chooseSkill(store)
+    if (!choice) return { ok: false, code: 'run_unavailable' }
     const taskId = `task-${randomBytes(8).toString('hex')}`
+    let messages: ChatMessage[] = []
+    if (choice.kind === 'ai') {
+      // A click that would be refused anyway must not use up one of today's runs.
+      const possible = approveRun(thread, { revision, taskId }, deps.now())
+      if (!possible.ok) return possible
+      const prompt = workersAiMessages(thread)
+      if (!prompt) return { ok: false, code: 'too_long' }
+      if (!(await choice.runs.reserve(allocationDay(deps.now()), dailyRunLimit()))) return { ok: false, code: 'daily_limit' }
+      messages = prompt
+    }
     const approved = await store.update(threadId, (t) => approveRun(t, { revision, taskId }, deps.now()))
     if (!approved) return { ok: false, code: 'not_found' }
     if (!approved.ok) return approved
     let outcome: RunOutcome
     try {
-      outcome = signingKey
-        ? runRecordSkill(approved.thread, taskId, signingKey, deps.now())
-        : { output: visibleText(await deps.runSkill(approved.thread, taskId)) }
+      if (choice.kind === 'record') outcome = runRecordSkill(approved.thread, taskId, choice.signingKey, deps.now())
+      else if (choice.kind === 'ai') outcome = { output: await runWorkersAi(choice.ai, messages) }
+      else outcome = { output: visibleText(await deps.runSkill(approved.thread, taskId)) }
     } catch (error) {
       outcome = { error: error instanceof Error ? error.message : String(error) }
     }
     const finished = await store.update(threadId, (t) => finishRun(t, taskId, outcome, deps.now()))
+    if (finished?.ok) await recordPomiCallGraph(threadId, 'pomi.run', userId, { taskId, skill: choice.skill.id, revision, ok: !('error' in outcome) })
     return finished?.ok ? { ok: true, thread: finished.thread } : { ok: false, code: 'not_found' }
   }
 
@@ -63,22 +98,25 @@ export async function ownerAct(userId: string, threadId: string, input: OwnerAct
     if (revision === undefined) return { ok: false, code: 'invalid_request' }
     const sent = await store.update(threadId, (t) => approveReply(t, { revision, text }, deps.now()))
     if (!sent) return { ok: false, code: 'not_found' }
+    if (sent.ok) await recordPomiCallGraph(threadId, 'pomi.reply', userId, { revision, state: sent.thread.state })
     return sent.ok ? { ok: true, thread: sent.thread } : sent
   }
 
   if (input.action === 'block') await store.block(thread.slug, thread.caller)
   const closed = await store.update(threadId, (t) => reject(t, deps.now()))
   if (!closed) return { ok: false, code: 'not_found' }
-  if (closed.ok) return { ok: true, thread: closed.thread }
+  if (closed.ok) { await recordPomiCallGraph(threadId, input.action === 'block' ? 'pomi.block' : 'pomi.reject', userId, { state: closed.thread.state }); return { ok: true, thread: closed.thread } }
   // Blocking still counts when the thread was already over.
   return input.action === 'block' ? { ok: true, thread } : closed
 }
 
-/** `skill` is what `run` would execute; null where it cannot. */
+/** `skill` is what `run` would execute; null where it cannot. `ai` is today's use of `workers-ai-reply`. */
 export async function ownerOverview(userId: string) {
   const store = await pomiStore()
   const [inboxes, threads] = await Promise.all([store.inboxesOf(userId), store.listFor(userId)])
-  return { inboxes, threads, skill: store.hasAgents ? EXECUTED_SKILL : receiptSigningKey() ? RECORD_SKILL : null }
+  const choice = chooseSkill(store)
+  const ai = choice?.kind === 'ai' ? { usedToday: await choice.runs.used(allocationDay(Date.now())), dailyLimit: dailyRunLimit() } : null
+  return { inboxes, threads, skill: choice?.skill ?? null, ai }
 }
 
 const SLUG = /^[a-z0-9][a-z0-9_-]{2,63}$/

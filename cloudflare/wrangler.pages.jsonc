@@ -9,8 +9,16 @@
   "assets": { "directory": ".dist/pages/assets", "binding": "ASSETS" },
   // Pomi inboxes, held threads and used token ids: docs/pomi-a2a.md. Each
   // Worker has its own objects, so preview and production share nothing.
-  "durable_objects": { "bindings": [{ "name": "POMI_STORE", "class_name": "PomiStoreDO" }] },
+  // TRUST_STORE is the api Worker's: /api/mcp here has to see the mandates
+  // written there. No migration for it, and the api Worker deploys first.
+  "durable_objects": {
+    "bindings": [
+      { "name": "POMI_STORE", "class_name": "PomiStoreDO" },
+      { "name": "TRUST_STORE", "class_name": "TrustStoreDO", "script_name": "handsel-preview-api" }
+    ]
+  },
   "migrations": [{ "tag": "pomi-store-v1", "new_sqlite_classes": ["PomiStoreDO"] }],
+  "ai": { "binding": "AI" },
   "workers_dev": false,
   "preview_urls": false,
   "keep_vars": true,
@@ -18,10 +26,16 @@
   "upload_source_maps": false,
   "minify": true,
   "env": {
-    // Wrangler inherits migrations but not durable_objects.
+    // Wrangler inherits migrations but not durable_objects or ai.
     "production": {
       "name": "handsel-pages",
-      "durable_objects": { "bindings": [{ "name": "POMI_STORE", "class_name": "PomiStoreDO" }] }
+      "durable_objects": {
+        "bindings": [
+          { "name": "POMI_STORE", "class_name": "PomiStoreDO" },
+          { "name": "TRUST_STORE", "class_name": "TrustStoreDO", "script_name": "handsel-api" }
+        ]
+      },
+      "ai": { "binding": "AI" }
     }
   }
 }

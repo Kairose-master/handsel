@@ -236,6 +236,21 @@ export function trustStoreObject<Base extends new (...args: any[]) => object>(Du
       )
     }
 
+    /** One conditional UPDATE, so neither a revocation nor another spend can slip in between. */
+    reserveSpend(id: string, amount: number, maxDaily: number): boolean {
+      if (!Number.isSafeInteger(amount) || amount < 0) return false
+      return (
+        this.#rows(
+          `UPDATE consent_mandates SET spent_today_micro_usdc = spent_today_micro_usdc + ?
+           WHERE id = ? AND revoked_at IS NULL AND spent_today_micro_usdc + ? <= ? RETURNING id`,
+          amount,
+          id,
+          amount,
+          maxDaily,
+        ).length > 0
+      )
+    }
+
     // ── receipts ───────────────────────────────────────────────────────────
 
     receipt(id: string): StoredReceipt | null {
@@ -267,6 +282,36 @@ export function trustStoreObject<Base extends new (...args: any[]) => object>(Du
       )
     }
 
+    /** Store a signed receipt, filling in its nonce's empty claim if there is one. False when that nonce already has a signed receipt. */
+    saveReceipt(r: Omit<StoredReceipt, 'createdAt'>): boolean {
+      return (
+        this.#rows(
+          `INSERT INTO signed_receipts (receipt_id, request_id, target, action, req_hash, nonce, result_hash, status,
+             mandate_id, caller_id, server_signature, server_public_key, issued_at, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT (nonce) DO UPDATE SET receipt_id = excluded.receipt_id, request_id = excluded.request_id,
+             target = excluded.target, action = excluded.action, req_hash = excluded.req_hash, result_hash = excluded.result_hash,
+             status = excluded.status, mandate_id = excluded.mandate_id, caller_id = excluded.caller_id,
+             server_signature = excluded.server_signature, server_public_key = excluded.server_public_key, issued_at = excluded.issued_at
+           WHERE signed_receipts.server_signature = '' RETURNING receipt_id`,
+          r.receiptId,
+          r.requestId,
+          r.target,
+          r.action,
+          r.reqHash,
+          r.nonce,
+          r.resultHash,
+          r.status,
+          r.mandateId,
+          r.callerId,
+          r.serverSignature,
+          r.serverPublicKey,
+          r.issuedAt,
+          Date.now(),
+        ).length > 0
+      )
+    }
+
     // ── call graph ─────────────────────────────────────────────────────────
 
     event(taskId: string, eventHash: string): StoredEvent | null {
@@ -280,6 +325,15 @@ export function trustStoreObject<Base extends new (...args: any[]) => object>(Du
 
     eventsOf(taskId: string): StoredEvent[] {
       return this.#rows<StoredEvent>(`SELECT ${EVENT} FROM call_graph_events WHERE task_id = ? ORDER BY created_at, event_hash`, taskId)
+    }
+
+    /** Newest first. */
+    recentEvents(taskId: string, limit: number): StoredEvent[] {
+      return this.#rows<StoredEvent>(
+        `SELECT ${EVENT} FROM call_graph_events WHERE task_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?`,
+        taskId,
+        limit,
+      )
     }
 
     insertEvent(e: StoredEvent): boolean {

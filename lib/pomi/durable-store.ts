@@ -24,6 +24,10 @@ const toInbox = (row: InboxRow): Inbox => ({ ...row, reachable: row.reachable ==
 export function durablePomiStore(stub: DurablePomiStub): PomiStore {
   return {
     hasAgents: false,
+    aiRuns: {
+      reserve: async (day, limit) => stub.reserveAiRun(day, limit),
+      used: async (day) => stub.aiRunsOn(day),
+    },
     async agentOf({ agentName, slug, description }) {
       return { agentName: agentName ?? slug, description: description ?? null }
     },

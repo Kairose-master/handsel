@@ -8,6 +8,7 @@ import {
   type IntentMandate,
   type MandateFailure,
 } from '@/lib/trust/mandates'
+import { emitMandateEvent } from '@/lib/trust/mandate-events'
 import { trustStorage, type MandateFilter, type MandateRow as Row, type NewMandate, type Refusal } from '@/lib/trust/storage'
 
 const MAX_BODY_BYTES = 64 * 1024
@@ -100,6 +101,7 @@ export async function POST(request: Request) {
       return respond(refusal(400, 'malformed', 'mandate.kind must be intent or cart'))
     }
     if ('code' in outcome) return respond(outcome)
+    await emitMandateEvent('mandate.registered', outcome, outcome.issuerId)
     return Response.json({ mandate: view(outcome) }, { status: 201, headers: HEADERS })
   } catch (error) {
     console.error('[mandates] register failed', error)

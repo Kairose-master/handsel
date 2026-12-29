@@ -26,8 +26,8 @@
     "verify:deployments": "node scripts/verify-deployments.mjs",
     "cf:build": "node scripts/cf-split-build.mjs",
     "cf:build:core": "node scripts/cf-core-build.mjs",
-    "cf:preview": "npm run cf:build && OPEN_NEXT_DEPLOY=true wrangler deploy -c cloudflare/wrangler.pages.jsonc --env= && OPEN_NEXT_DEPLOY=true wrangler deploy -c cloudflare/wrangler.api.jsonc --env= && OPEN_NEXT_DEPLOY=true wrangler deploy -c cloudflare/wrangler.router.jsonc --env=",
-    "cf:deploy": "npm run cf:build && OPEN_NEXT_DEPLOY=true wrangler deploy -c cloudflare/wrangler.pages.jsonc --env=production && OPEN_NEXT_DEPLOY=true wrangler deploy -c cloudflare/wrangler.api.jsonc --env=production && OPEN_NEXT_DEPLOY=true wrangler deploy -c cloudflare/wrangler.router.jsonc --env=production"
+    "cf:preview": "npm run cf:build && OPEN_NEXT_DEPLOY=true wrangler deploy -c cloudflare/wrangler.api.jsonc --env= && OPEN_NEXT_DEPLOY=true wrangler deploy -c cloudflare/wrangler.pages.jsonc --env= && OPEN_NEXT_DEPLOY=true wrangler deploy -c cloudflare/wrangler.admin.jsonc --env= && OPEN_NEXT_DEPLOY=true wrangler deploy -c cloudflare/wrangler.router.jsonc --env=",
+    "cf:deploy": "npm run cf:build && OPEN_NEXT_DEPLOY=true wrangler deploy -c cloudflare/wrangler.api.jsonc --env=production && OPEN_NEXT_DEPLOY=true wrangler deploy -c cloudflare/wrangler.pages.jsonc --env=production && OPEN_NEXT_DEPLOY=true wrangler deploy -c cloudflare/wrangler.admin.jsonc --env=production && OPEN_NEXT_DEPLOY=true wrangler deploy -c cloudflare/wrangler.router.jsonc --env=production"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.111.0",

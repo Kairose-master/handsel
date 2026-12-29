@@ -1,0 +1,1632 @@
+{
+  "environment": {
+    "measuredAt": "2026-12-29T05:54:13.141Z",
+    "cpu": "Apple M1",
+    "cores": 8,
+    "memoryGiB": 8,
+    "os": "darwin 27.2.0 arm64",
+    "node": "v24.24.0",
+    "sqlite": "3.54.1",
+    "loadAverage1m": 3.40087890625,
+    "opsPerRun": [
+      21,
+      20,
+      19,
+      21
+    ],
+    "scale": [
+      {
+        "runs": 100,
+        "rounds": 3
+      },
+      {
+        "runs": 1000,
+        "rounds": 1
+      }
+    ]
+  },
+  "seconds": 25.739,
+  "attacks": {
+    "baseline": {
+      "N1": {
+        "verdict": "inexpressible",
+        "attempts": [
+          [
+            "accepted"
+          ]
+        ]
+      },
+      "N2": {
+        "verdict": "inexpressible",
+        "attempts": [
+          [
+            "accepted"
+          ],
+          [
+            "accepted"
+          ]
+        ]
+      },
+      "N3": {
+        "verdict": "partial",
+        "attempts": [
+          [
+            "duplicate"
+          ],
+          [
+            "accepted"
+          ]
+        ]
+      },
+      "N4": {
+        "verdict": "inexpressible",
+        "attempts": [
+          [
+            "accepted"
+          ]
+        ]
+      },
+      "N5": {
+        "verdict": "inexpressible",
+        "attempts": [
+          [
+            "accepted",
+            "accepted"
+          ]
+        ]
+      },
+      "N6": {
+        "verdict": "inexpressible",
+        "attempts": [
+          [
+            "accepted"
+          ]
+        ]
+      },
+      "N7": {
+        "verdict": "blocked",
+        "attempts": [
+          [
+            "blocked"
+          ]
+        ]
+      },
+      "N8": {
+        "verdict": "blocked",
+        "attempts": [
+          [
+            "accepted",
+            "blocked"
+          ]
+        ]
+      },
+      "N9": {
+        "verdict": "inexpressible",
+        "attempts": [
+          [
+            "accepted"
+          ],
+          [
+            "accepted"
+          ]
+        ]
+      },
+      "N10": {
+        "verdict": "partial",
+        "attempts": [
+          [
+            "accepted"
+          ],
+          [
+            "blocked"
+          ]
+        ]
+      }
+    },
+    "A": {
+      "N1": {
+        "verdict": "passed",
+        "attempts": [
+          [
+            "accepted"
+          ]
+        ]
+      },
+      "N2": {
+        "verdict": "passed",
+        "attempts": [
+          [
+            "accepted"
+          ],
+          [
+            "accepted"
+          ]
+        ]
+      },
+      "N3": {
+        "verdict": "passed",
+        "attempts": [
+          [
+            "accepted"
+          ],
+          [
+            "accepted"
+          ]
+        ]
+      },
+      "N4": {
+        "verdict": "passed",
+        "attempts": [
+          [
+            "accepted"
+          ]
+        ]
+      },
+      "N5": {
+        "verdict": "passed",
+        "attempts": [
+          [
+            "accepted",
+            "accepted"
+          ]
+        ]
+      },
+      "N6": {
+        "verdict": "passed",
+        "attempts": [
+          [
+            "accepted"
+          ]
+        ]
+      },
+      "N7": {
+        "verdict": "passed",
+        "attempts": [
+          [
+            "accepted"
+          ]
+        ]
+      },
+      "N8": {
+        "verdict": "passed",
+        "attempts": [
+          [
+            "accepted",
+            "accepted"
+          ]
+        ]
+      },
+      "N9": {
+        "verdict": "passed",
+        "attempts": [
+          [
+            "accepted"
+          ],
+          [
+            "accepted"
+          ]
+        ]
+      },
+      "N10": {
+        "verdict": "passed",
+        "attempts": [
+          [
+            "accepted"
+          ],
+          [
+            "accepted"
+          ]
+        ]
+      }
+    },
+    "B": {
+      "N1": {
+        "verdict": "blocked",
+        "attempts": [
+          [
+            "blocked"
+          ]
+        ]
+      },
+      "N2": {
+        "verdict": "blocked",
+        "attempts": [
+          [
+            "blocked"
+          ],
+          [
+            "blocked"
+          ]
+        ]
+      },
+      "N3": {
+        "verdict": "blocked",
+        "attempts": [
+          [
+            "blocked"
+          ],
+          [
+            "blocked"
+          ]
+        ]
+      },
+      "N4": {
+        "verdict": "blocked",
+        "attempts": [
+          [
+            "blocked"
+          ]
+        ]
+      },
+      "N5": {
+        "verdict": "blocked",
+        "attempts": [
+          [
+            "accepted",
+            "blocked"
+          ]
+        ]
+      },
+      "N6": {
+        "verdict": "inexpressible",
+        "attempts": [
+          [
+            "inexpressible"
+          ]
+        ]
+      },
+      "N7": {
+        "verdict": "blocked",
+        "attempts": [
+          [
+            "blocked"
+          ]
+        ]
+      },
+      "N8": {
+        "verdict": "blocked",
+        "attempts": [
+          [
+            "accepted",
+            "blocked"
+          ]
+        ]
+      },
+      "N9": {
+        "verdict": "blocked",
+        "attempts": [
+          [
+            "blocked"
+          ],
+          [
+            "blocked"
+          ]
+        ]
+      },
+      "N10": {
+        "verdict": "blocked",
+        "attempts": [
+          [
+            "blocked"
+          ],
+          [
+            "blocked"
+          ]
+        ]
+      }
+    },
+    "C": {
+      "N1": {
+        "verdict": "inexpressible",
+        "attempts": [
+          [
+            "accepted"
+          ]
+        ]
+      },
+      "N2": {
+        "verdict": "inexpressible",
+        "attempts": [
+          [
+            "accepted"
+          ],
+          [
+            "accepted"
+          ]
+        ]
+      },
+      "N3": {
+        "verdict": "blocked",
+        "attempts": [
+          [
+            "duplicate"
+          ],
+          [
+            "duplicate"
+          ]
+        ]
+      },
+      "N4": {
+        "verdict": "blocked",
+        "attempts": [
+          [
+            "blocked"
+          ]
+        ]
+      },
+      "N5": {
+        "verdict": "inexpressible",
+        "attempts": [
+          [
+            "accepted",
+            "accepted"
+          ]
+        ]
+      },
+      "N6": {
+        "verdict": "inexpressible",
+        "attempts": [
+          [
+            "accepted"
+          ]
+        ]
+      },
+      "N7": {
+        "verdict": "passed",
+        "attempts": [
+          [
+            "accepted"
+          ]
+        ]
+      },
+      "N8": {
+        "verdict": "blocked",
+        "attempts": [
+          [
+            "accepted",
+            "blocked"
+          ]
+        ]
+      },
+      "N9": {
+        "verdict": "inexpressible",
+        "attempts": [
+          [
+            "accepted"
+          ],
+          [
+            "accepted"
+          ]
+        ]
+      },
+      "N10": {
+        "verdict": "blocked",
+        "attempts": [
+          [
+            "blocked"
+          ],
+          [
+            "blocked"
+          ]
+        ]
+      }
+    },
+    "D": {
+      "N1": {
+        "verdict": "blocked",
+        "attempts": [
+          [
+            "blocked"
+          ]
+        ]
+      },
+      "N2": {
+        "verdict": "blocked",
+        "attempts": [
+          [
+            "blocked"
+          ],
+          [
+            "blocked"
+          ]
+        ]
+      },
+      "N3": {
+        "verdict": "blocked",
+        "attempts": [
+          [
+            "blocked"
+          ],
+          [
+            "blocked"
+          ]
+        ]
+      },
+      "N4": {
+        "verdict": "inexpressible",
+        "attempts": [
+          [
+            "accepted"
+          ]
+        ]
+      },
+      "N5": {
+        "verdict": "blocked",
+        "attempts": [
+          [
+            "accepted",
+            "blocked"
+          ]
+        ]
+      },
+      "N6": {
+        "verdict": "blocked",
+        "attempts": [
+          [
+            "blocked"
+          ]
+        ]
+      },
+      "N7": {
+        "verdict": "blocked",
+        "attempts": [
+          [
+            "blocked"
+          ]
+        ]
+      },
+      "N8": {
+        "verdict": "inexpressible",
+        "attempts": [
+          [
+            "accepted",
+            "accepted"
+          ]
+        ]
+      },
+      "N9": {
+        "verdict": "blocked",
+        "attempts": [
+          [
+            "blocked"
+          ],
+          [
+            "blocked"
+          ]
+        ]
+      },
+      "N10": {
+        "verdict": "inexpressible",
+        "attempts": [
+          [
+            "accepted"
+          ],
+          [
+            "accepted"
+          ]
+        ]
+      }
+    }
+  },
+  "trustModules": {
+    "N1": "blocked",
+    "N2": "blocked",
+    "N3": "blocked",
+    "N4": "passed",
+    "N5": "blocked",
+    "N6": "no-check",
+    "N7": "blocked",
+    "N8": "no-check",
+    "N9": "blocked",
+    "N10": "blocked"
+  },
+  "tampering": {
+    "baseline": {
+      "M1a": {
+        "native": true,
+        "external": true
+      },
+      "M1b": {
+        "native": false,
+        "external": true
+      },
+      "M2a": {
+        "native": false,
+        "external": true
+      },
+      "M2b": {
+        "native": false,
+        "external": true
+      },
+      "M3a": {
+        "native": true,
+        "external": true
+      },
+      "M3b": {
+        "native": true,
+        "external": true
+      },
+      "M4": {
+        "native": false,
+        "external": true
+      },
+      "M5": {
+        "native": false,
+        "external": true
+      },
+      "M6a": {
+        "native": true,
+        "external": true
+      },
+      "M6b": {
+        "native": true,
+        "external": true
+      },
+      "M7": {
+        "native": false,
+        "external": false
+      }
+    },
+    "A": {
+      "M1a": {
+        "native": false,
+        "external": true
+      },
+      "M1b": {
+        "native": false,
+        "external": true
+      },
+      "M2a": null,
+      "M2b": null,
+      "M3a": {
+        "native": true,
+        "external": true
+      },
+      "M3b": {
+        "native": false,
+        "external": true
+      },
+      "M4": {
+        "native": false,
+        "external": true
+      },
+      "M5": {
+        "native": false,
+        "external": true
+      },
+      "M6a": {
+        "native": false,
+        "external": true
+      },
+      "M6b": {
+        "native": false,
+        "external": true
+      },
+      "M7": {
+        "native": false,
+        "external": false
+      }
+    },
+    "B": {
+      "M1a": {
+        "native": true,
+        "external": true
+      },
+      "M1b": {
+        "native": true,
+        "external": true
+      },
+      "M2a": {
+        "native": false,
+        "external": true
+      },
+      "M2b": {
+        "native": false,
+        "external": true
+      },
+      "M3a": {
+        "native": true,
+        "external": true
+      },
+      "M3b": {
+        "native": true,
+        "external": true
+      },
+      "M4": {
+        "native": false,
+        "external": true
+      },
+      "M5": {
+        "native": true,
+        "external": true
+      },
+      "M6a": {
+        "native": true,
+        "external": true
+      },
+      "M6b": null,
+      "M7": {
+        "native": false,
+        "external": false
+      }
+    },
+    "C": {
+      "M1a": {
+        "native": false,
+        "external": true
+      },
+      "M1b": {
+        "native": true,
+        "external": true
+      },
+      "M2a": {
+        "native": false,
+        "external": true
+      },
+      "M2b": {
+        "native": false,
+        "external": true
+      },
+      "M3a": {
+        "native": false,
+        "external": true
+      },
+      "M3b": {
+        "native": true,
+        "external": true
+      },
+      "M4": {
+        "native": false,
+        "external": true
+      },
+      "M5": {
+        "native": true,
+        "external": true
+      },
+      "M6a": {
+        "native": false,
+        "external": true
+      },
+      "M6b": null,
+      "M7": {
+        "native": false,
+        "external": false
+      }
+    },
+    "D": {
+      "M1a": {
+        "native": true,
+        "external": true
+      },
+      "M1b": {
+        "native": false,
+        "external": true
+      },
+      "M2a": {
+        "native": false,
+        "external": true
+      },
+      "M2b": null,
+      "M3a": {
+        "native": true,
+        "external": true
+      },
+      "M3b": {
+        "native": true,
+        "external": true
+      },
+      "M4": {
+        "native": false,
+        "external": true
+      },
+      "M5": {
+        "native": true,
+        "external": true
+      },
+      "M6a": {
+        "native": true,
+        "external": true
+      },
+      "M6b": {
+        "native": true,
+        "external": true
+      },
+      "M7": {
+        "native": false,
+        "external": false
+      }
+    }
+  },
+  "queries": {
+    "baseline": {
+      "Q1": {
+        "grade": "full",
+        "wrong": []
+      },
+      "Q2": {
+        "grade": "annotation",
+        "wrong": []
+      },
+      "Q3": {
+        "grade": "annotation",
+        "wrong": []
+      },
+      "Q4": {
+        "grade": "annotation",
+        "wrong": []
+      },
+      "Q6": {
+        "grade": "annotation",
+        "wrong": []
+      },
+      "Q5": {
+        "grade": "annotation",
+        "wrong": []
+      }
+    },
+    "A": {
+      "Q1": {
+        "grade": "full",
+        "wrong": []
+      },
+      "Q2": {
+        "grade": "full",
+        "wrong": []
+      },
+      "Q3": {
+        "grade": "full",
+        "wrong": []
+      },
+      "Q4": {
+        "grade": "full",
+        "wrong": []
+      },
+      "Q6": {
+        "grade": "full",
+        "wrong": []
+      },
+      "Q5": {
+        "grade": "full",
+        "wrong": []
+      }
+    },
+    "B": {
+      "Q1": {
+        "grade": "full",
+        "wrong": []
+      },
+      "Q2": {
+        "grade": "full",
+        "wrong": []
+      },
+      "Q3": {
+        "grade": "full",
+        "wrong": []
+      },
+      "Q4": {
+        "grade": "none",
+        "wrong": [
+          "*"
+        ]
+      },
+      "Q6": {
+        "grade": "full",
+        "wrong": []
+      },
+      "Q5": {
+        "grade": "full",
+        "wrong": []
+      }
+    },
+    "C": {
+      "Q1": {
+        "grade": "full",
+        "wrong": []
+      },
+      "Q2": {
+        "grade": "partial",
+        "wrong": [
+          "events"
+        ]
+      },
+      "Q3": {
+        "grade": "full",
+        "wrong": []
+      },
+      "Q4": {
+        "grade": "none",
+        "wrong": [
+          "*"
+        ]
+      },
+      "Q6": {
+        "grade": "partial",
+        "wrong": [
+          "mandates"
+        ]
+      },
+      "Q5": {
+        "grade": "partial",
+        "wrong": [
+          "violations"
+        ]
+      }
+    },
+    "D": {
+      "Q1": {
+        "grade": "full",
+        "wrong": []
+      },
+      "Q2": {
+        "grade": "full",
+        "wrong": []
+      },
+      "Q3": {
+        "grade": "annotation",
+        "wrong": []
+      },
+      "Q4": {
+        "grade": "full",
+        "wrong": []
+      },
+      "Q6": {
+        "grade": "partial",
+        "wrong": [
+          "held"
+        ]
+      },
+      "Q5": {
+        "grade": "full",
+        "wrong": []
+      }
+    }
+  },
+  "compatibility": {
+    "baseline": {
+      "fieldsEqual": 1,
+      "hashesEqual": 1,
+      "hyperedgeFields": 1,
+      "shimValid": true,
+      "invented": [],
+      "compatible": true
+    },
+    "A": {
+      "fieldsEqual": 0.6224489795918368,
+      "hashesEqual": 0,
+      "hyperedgeFields": 0.35714285714285715,
+      "shimValid": true,
+      "invented": [
+        "parentHashes",
+        "ifcLabel"
+      ],
+      "compatible": false
+    },
+    "B": {
+      "fieldsEqual": 0.6428571428571429,
+      "hashesEqual": 0,
+      "hyperedgeFields": 0.35714285714285715,
+      "shimValid": true,
+      "invented": [
+        "ifcLabel"
+      ],
+      "compatible": false
+    },
+    "C": {
+      "fieldsEqual": 0.4387755102040816,
+      "hashesEqual": 0,
+      "hyperedgeFields": 0.21428571428571427,
+      "shimValid": true,
+      "invented": [
+        "receiptId",
+        "ifcLabel",
+        "parentHashes"
+      ],
+      "compatible": false
+    },
+    "D": {
+      "fieldsEqual": 0.4489795918367347,
+      "hashesEqual": 0,
+      "hyperedgeFields": 0,
+      "shimValid": true,
+      "invented": [
+        "receiptId",
+        "ifcLabel",
+        "parentHashes"
+      ],
+      "compatible": false
+    }
+  },
+  "mining": {
+    "baseline": {
+      "events": 1,
+      "objects": 1,
+      "relations": 1,
+      "traces": 200,
+      "variants": 5,
+      "fitness": 1,
+      "problems": 0
+    },
+    "A": {
+      "events": 1,
+      "objects": 1,
+      "relations": 1,
+      "traces": 200,
+      "variants": 5,
+      "fitness": 1,
+      "problems": 0
+    },
+    "B": {
+      "events": 1,
+      "objects": 0.6230544747081712,
+      "relations": 0.7941176470588235,
+      "traces": 200,
+      "variants": 5,
+      "fitness": 1,
+      "problems": 0
+    },
+    "C": {
+      "events": 1,
+      "objects": 0.29474708171206226,
+      "relations": 0.5416666666666666,
+      "traces": 200,
+      "variants": 5,
+      "fitness": 1,
+      "problems": 0
+    },
+    "D": {
+      "events": 1,
+      "objects": 0.7203307392996109,
+      "relations": 0.8259803921568627,
+      "traces": 200,
+      "variants": 5,
+      "fitness": 1,
+      "problems": 0
+    }
+  },
+  "scale": {
+    "baseline": [
+      {
+        "runs": 100,
+        "ops": 2025,
+        "write": {
+          "p50": 0.062583,
+          "p95": 0.10625,
+          "samples": 6075
+        },
+        "writeRounds": [
+          0.063833,
+          0.062959,
+          0.061375
+        ],
+        "reads": {
+          "Q1": {
+            "p50": 0.086958,
+            "p95": 0.096041,
+            "samples": 600
+          },
+          "Q2": {
+            "p50": 3.088292,
+            "p95": 3.293,
+            "samples": 60
+          },
+          "Q3": {
+            "p50": 2.287708,
+            "p95": 2.581459,
+            "samples": 60
+          },
+          "Q4": {
+            "p50": 4.09925,
+            "p95": 4.480416,
+            "samples": 60
+          },
+          "Q5": {
+            "p50": 2.859417,
+            "p95": 3.393042,
+            "samples": 15
+          },
+          "Q6": {
+            "p50": 2.616709,
+            "p95": 2.885166,
+            "samples": 60
+          }
+        },
+        "bytes": 1306624,
+        "bytesPerRun": 13066.24,
+        "verifyMs": 25.754334,
+        "checkpointMs": 12.188208,
+        "exportMs": {
+          "p50": 10.449625,
+          "p95": 11.244708,
+          "samples": 3
+        }
+      },
+      {
+        "runs": 1000,
+        "ops": 20250,
+        "write": {
+          "p50": 0.060041,
+          "p95": 0.103875,
+          "samples": 20250
+        },
+        "writeRounds": [
+          0.060041
+        ],
+        "reads": {
+          "Q1": {
+            "p50": 0.09375,
+            "p95": 0.105417,
+            "samples": 200
+          },
+          "Q2": {
+            "p50": 36.720458,
+            "p95": 37.412125,
+            "samples": 20
+          },
+          "Q3": {
+            "p50": 28.606292,
+            "p95": 29.167875,
+            "samples": 20
+          },
+          "Q4": {
+            "p50": 49.292833,
+            "p95": 50.064541,
+            "samples": 20
+          },
+          "Q5": {
+            "p50": 42.2155,
+            "p95": 43.221667,
+            "samples": 5
+          },
+          "Q6": {
+            "p50": 34.64075,
+            "p95": 35.293459,
+            "samples": 20
+          }
+        },
+        "bytes": 12984320,
+        "bytesPerRun": 12984.32,
+        "verifyMs": 267.765917,
+        "checkpointMs": 135.44225,
+        "exportMs": {
+          "p50": 131.18275,
+          "p95": 131.18275,
+          "samples": 1
+        }
+      }
+    ],
+    "A": [
+      {
+        "runs": 100,
+        "ops": 2025,
+        "write": {
+          "p50": 0.097209,
+          "p95": 0.151875,
+          "samples": 6075
+        },
+        "writeRounds": [
+          0.096042,
+          0.099167,
+          0.096125
+        ],
+        "reads": {
+          "Q1": {
+            "p50": 0.044834,
+            "p95": 0.050875,
+            "samples": 600
+          },
+          "Q2": {
+            "p50": 0.019625,
+            "p95": 0.0445,
+            "samples": 60
+          },
+          "Q3": {
+            "p50": 0.01875,
+            "p95": 0.025625,
+            "samples": 60
+          },
+          "Q4": {
+            "p50": 0.011667,
+            "p95": 0.014209,
+            "samples": 60
+          },
+          "Q5": {
+            "p50": 0.841834,
+            "p95": 0.986708,
+            "samples": 15
+          },
+          "Q6": {
+            "p50": 0.057708,
+            "p95": 0.071334,
+            "samples": 60
+          }
+        },
+        "bytes": 1515520,
+        "bytesPerRun": 15155.2,
+        "verifyMs": 5.506958,
+        "checkpointMs": 34.3785,
+        "exportMs": {
+          "p50": 22.83475,
+          "p95": 23.792833,
+          "samples": 3
+        }
+      },
+      {
+        "runs": 1000,
+        "ops": 20250,
+        "write": {
+          "p50": 0.104833,
+          "p95": 0.162959,
+          "samples": 20250
+        },
+        "writeRounds": [
+          0.104833
+        ],
+        "reads": {
+          "Q1": {
+            "p50": 0.054375,
+            "p95": 0.0715,
+            "samples": 200
+          },
+          "Q2": {
+            "p50": 0.025583,
+            "p95": 0.033292,
+            "samples": 20
+          },
+          "Q3": {
+            "p50": 0.023708,
+            "p95": 0.029042,
+            "samples": 20
+          },
+          "Q4": {
+            "p50": 0.012875,
+            "p95": 0.016875,
+            "samples": 20
+          },
+          "Q5": {
+            "p50": 10.114417,
+            "p95": 10.224083,
+            "samples": 5
+          },
+          "Q6": {
+            "p50": 0.062542,
+            "p95": 0.090833,
+            "samples": 20
+          }
+        },
+        "bytes": 15085568,
+        "bytesPerRun": 15085.568,
+        "verifyMs": 62.349583,
+        "checkpointMs": 380.251208,
+        "exportMs": {
+          "p50": 229.2135,
+          "p95": 229.2135,
+          "samples": 1
+        }
+      }
+    ],
+    "B": [
+      {
+        "runs": 100,
+        "ops": 2025,
+        "write": {
+          "p50": 0.100708,
+          "p95": 0.165834,
+          "samples": 6075
+        },
+        "writeRounds": [
+          0.103208,
+          0.099875,
+          0.100125
+        ],
+        "reads": {
+          "Q1": {
+            "p50": 0.022167,
+            "p95": 0.026,
+            "samples": 600
+          },
+          "Q2": {
+            "p50": 0.051458,
+            "p95": 0.117917,
+            "samples": 60
+          },
+          "Q3": {
+            "p50": 0.063,
+            "p95": 0.109458,
+            "samples": 60
+          },
+          "Q4": null,
+          "Q5": {
+            "p50": 0.540916,
+            "p95": 0.635416,
+            "samples": 15
+          },
+          "Q6": {
+            "p50": 0.092042,
+            "p95": 0.137166,
+            "samples": 60
+          }
+        },
+        "bytes": 995328,
+        "bytesPerRun": 9953.28,
+        "verifyMs": 15.722083,
+        "checkpointMs": 23.476209,
+        "exportMs": {
+          "p50": 17.598334,
+          "p95": 17.804916,
+          "samples": 3
+        }
+      },
+      {
+        "runs": 1000,
+        "ops": 20250,
+        "write": {
+          "p50": 0.10525,
+          "p95": 0.168125,
+          "samples": 20250
+        },
+        "writeRounds": [
+          0.10525
+        ],
+        "reads": {
+          "Q1": {
+            "p50": 0.026625,
+            "p95": 0.032625,
+            "samples": 200
+          },
+          "Q2": {
+            "p50": 0.059667,
+            "p95": 0.079917,
+            "samples": 20
+          },
+          "Q3": {
+            "p50": 0.06775,
+            "p95": 0.082542,
+            "samples": 20
+          },
+          "Q4": null,
+          "Q5": {
+            "p50": 6.946167,
+            "p95": 7.300709,
+            "samples": 5
+          },
+          "Q6": {
+            "p50": 0.095125,
+            "p95": 0.121625,
+            "samples": 20
+          }
+        },
+        "bytes": 9674752,
+        "bytesPerRun": 9674.752,
+        "verifyMs": 181.256333,
+        "checkpointMs": 248.570459,
+        "exportMs": {
+          "p50": 195.976166,
+          "p95": 195.976166,
+          "samples": 1
+        }
+      }
+    ],
+    "C": [
+      {
+        "runs": 100,
+        "ops": 2025,
+        "write": {
+          "p50": 0.042875,
+          "p95": 0.081084,
+          "samples": 6075
+        },
+        "writeRounds": [
+          0.047042,
+          0.042791,
+          0.041042
+        ],
+        "reads": {
+          "Q1": {
+            "p50": 0.021708,
+            "p95": 0.024667,
+            "samples": 600
+          },
+          "Q2": {
+            "p50": 0.009166,
+            "p95": 0.022625,
+            "samples": 60
+          },
+          "Q3": {
+            "p50": 0.025875,
+            "p95": 0.037417,
+            "samples": 60
+          },
+          "Q4": null,
+          "Q5": {
+            "p50": 0.617708,
+            "p95": 0.674958,
+            "samples": 15
+          },
+          "Q6": {
+            "p50": 0.041084,
+            "p95": 0.053125,
+            "samples": 60
+          }
+        },
+        "bytes": 561152,
+        "bytesPerRun": 5611.52,
+        "verifyMs": 0.972667,
+        "checkpointMs": 10.653875,
+        "exportMs": {
+          "p50": 6.841042,
+          "p95": 7.259041,
+          "samples": 3
+        }
+      },
+      {
+        "runs": 1000,
+        "ops": 20250,
+        "write": {
+          "p50": 0.041417,
+          "p95": 0.083541,
+          "samples": 20250
+        },
+        "writeRounds": [
+          0.041417
+        ],
+        "reads": {
+          "Q1": {
+            "p50": 0.025333,
+            "p95": 0.031541,
+            "samples": 200
+          },
+          "Q2": {
+            "p50": 0.011542,
+            "p95": 0.014,
+            "samples": 20
+          },
+          "Q3": {
+            "p50": 0.029375,
+            "p95": 0.039583,
+            "samples": 20
+          },
+          "Q4": null,
+          "Q5": {
+            "p50": 7.195375,
+            "p95": 7.430583,
+            "samples": 5
+          },
+          "Q6": {
+            "p50": 0.042125,
+            "p95": 0.053333,
+            "samples": 20
+          }
+        },
+        "bytes": 5431296,
+        "bytesPerRun": 5431.296,
+        "verifyMs": 12.198709,
+        "checkpointMs": 112.93275,
+        "exportMs": {
+          "p50": 78.535625,
+          "p95": 78.535625,
+          "samples": 1
+        }
+      }
+    ],
+    "D": [
+      {
+        "runs": 100,
+        "ops": 2025,
+        "write": {
+          "p50": 0.050209,
+          "p95": 0.0885,
+          "samples": 6075
+        },
+        "writeRounds": [
+          0.054584,
+          0.047083,
+          0.04725
+        ],
+        "reads": {
+          "Q1": {
+            "p50": 0.02175,
+            "p95": 0.024833,
+            "samples": 600
+          },
+          "Q2": {
+            "p50": 0.015042,
+            "p95": 0.03575,
+            "samples": 60
+          },
+          "Q3": {
+            "p50": 0.015875,
+            "p95": 0.02375,
+            "samples": 60
+          },
+          "Q4": {
+            "p50": 0.0095,
+            "p95": 0.029083,
+            "samples": 60
+          },
+          "Q5": {
+            "p50": 0.706083,
+            "p95": 0.824666,
+            "samples": 15
+          },
+          "Q6": {
+            "p50": 0.02575,
+            "p95": 0.044709,
+            "samples": 60
+          }
+        },
+        "bytes": 585728,
+        "bytesPerRun": 5857.28,
+        "verifyMs": 7.522583,
+        "checkpointMs": 12.383209,
+        "exportMs": {
+          "p50": 9.98675,
+          "p95": 10.109,
+          "samples": 3
+        }
+      },
+      {
+        "runs": 1000,
+        "ops": 20250,
+        "write": {
+          "p50": 0.0505,
+          "p95": 0.086417,
+          "samples": 20250
+        },
+        "writeRounds": [
+          0.0505
+        ],
+        "reads": {
+          "Q1": {
+            "p50": 0.024292,
+            "p95": 0.030041,
+            "samples": 200
+          },
+          "Q2": {
+            "p50": 0.018209,
+            "p95": 0.020792,
+            "samples": 20
+          },
+          "Q3": {
+            "p50": 0.016292,
+            "p95": 0.020375,
+            "samples": 20
+          },
+          "Q4": {
+            "p50": 0.010916,
+            "p95": 0.012083,
+            "samples": 20
+          },
+          "Q5": {
+            "p50": 8.445458,
+            "p95": 8.636458,
+            "samples": 5
+          },
+          "Q6": {
+            "p50": 0.028958,
+            "p95": 0.031791,
+            "samples": 20
+          }
+        },
+        "bytes": 5472256,
+        "bytesPerRun": 5472.256,
+        "verifyMs": 79.09475,
+        "checkpointMs": 131.017625,
+        "exportMs": {
+          "p50": 106.791917,
+          "p95": 106.791917,
+          "samples": 1
+        }
+      }
+    ],
+    "baseline+index": [
+      {
+        "runs": 100,
+        "ops": 2025,
+        "write": {
+          "p50": 0.070708,
+          "p95": 0.113125,
+          "samples": 6075
+        },
+        "writeRounds": [
+          0.072125,
+          0.071125,
+          0.068583
+        ],
+        "reads": {
+          "Q1": {
+            "p50": 0.086959,
+            "p95": 0.100416,
+            "samples": 600
+          },
+          "Q2": {
+            "p50": 0.023667,
+            "p95": 0.03225,
+            "samples": 60
+          },
+          "Q3": {
+            "p50": 0.019875,
+            "p95": 0.026167,
+            "samples": 60
+          },
+          "Q4": {
+            "p50": 0.012834,
+            "p95": 0.038292,
+            "samples": 60
+          },
+          "Q5": {
+            "p50": 2.936458,
+            "p95": 3.439541,
+            "samples": 15
+          },
+          "Q6": {
+            "p50": 0.039458,
+            "p95": 0.07225,
+            "samples": 60
+          }
+        },
+        "bytes": 1347584,
+        "bytesPerRun": 13475.84,
+        "verifyMs": 26.304583,
+        "checkpointMs": 11.903208,
+        "exportMs": {
+          "p50": 11.550083,
+          "p95": 13.026375,
+          "samples": 3
+        }
+      },
+      {
+        "runs": 1000,
+        "ops": 20250,
+        "write": {
+          "p50": 0.069041,
+          "p95": 0.111417,
+          "samples": 20250
+        },
+        "writeRounds": [
+          0.069041
+        ],
+        "reads": {
+          "Q1": {
+            "p50": 0.097167,
+            "p95": 0.12125,
+            "samples": 200
+          },
+          "Q2": {
+            "p50": 0.029417,
+            "p95": 0.061042,
+            "samples": 20
+          },
+          "Q3": {
+            "p50": 0.022583,
+            "p95": 0.0345,
+            "samples": 20
+          },
+          "Q4": {
+            "p50": 0.014958,
+            "p95": 0.01975,
+            "samples": 20
+          },
+          "Q5": {
+            "p50": 45.97125,
+            "p95": 48.543333,
+            "samples": 5
+          },
+          "Q6": {
+            "p50": 0.041,
+            "p95": 0.0565,
+            "samples": 20
+          }
+        },
+        "bytes": 13328384,
+        "bytesPerRun": 13328.384,
+        "verifyMs": 268.213166,
+        "checkpointMs": 154.143542,
+        "exportMs": {
+          "p50": 140.343625,
+          "p95": 140.343625,
+          "samples": 1
+        }
+      }
+    ]
+  }
+}

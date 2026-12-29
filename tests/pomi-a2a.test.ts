@@ -402,10 +402,11 @@ describe('ERC-8004 passport', () => {
   beforeEach(() => {
     vi.stubEnv('POMI_ERC8004_REGISTRY', REGISTRY)
     vi.stubEnv('POMI_ERC8004_RPC_URL', 'https://rpc.example')
+    vi.stubEnv('POMI_ERC8004_MODE', 'required')
     documents[CARD_URL] = signedCard(withErc8004Extension(baseCard, [{ agentId: 42, agentRegistry: REGISTRY }]))
   })
 
-  it('is required once configured, and records verified only after the chain agrees', async () => {
+  it('is required in required mode, and records verified only after the chain agrees', async () => {
     mocks.tokenURI.mockResolvedValue(registration(CARD_URL))
     expect((await raw(sendBody({}))).status).toBe(200)
     expect((await holds())[0].passport).toBe('verified')

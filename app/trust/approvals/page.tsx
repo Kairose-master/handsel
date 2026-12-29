@@ -8,12 +8,14 @@ import { isRealMoney } from '@/lib/onchain/real-money'
 import type { Notice } from '@/lib/pomi/operator-session'
 import type { Inbox } from '@/lib/pomi/store-types'
 import type { Thread } from '@/lib/pomi/thread'
+import { AutoRefresh } from './auto-refresh'
 
 /**
  * /trust/approvals: the operator approves what outside agents asked for.
  *
- * Plain server-rendered forms. No client script, so the token and the held
- * messages are never in page code, and it works before anything has loaded.
+ * Plain server-rendered forms, which work before any script has loaded. The one
+ * client component, AutoRefresh, only asks for this page again; it is given no
+ * token and no message.
  */
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = { title: '외부 요청 승인 — Handsel', robots: { index: false, follow: false } }
@@ -33,7 +35,9 @@ const NOTICES: Record<Notice, { text: string; good?: true }> = {
   run_failed: { text: '실행하지 못했습니다. 요청은 대기 상태로 남아 있습니다.' },
   replied: { text: '답변을 보냈습니다.', good: true },
   rejected: { text: '요청을 거절하고 대화를 닫았습니다.', good: true },
-  run_unavailable: { text: '영수증 서명 키가 없어 실행할 수 없습니다. 답변은 직접 써서 보낼 수 있습니다.' },
+  run_unavailable: { text: '이 배포에는 AI 연결도 영수증 서명 키도 없어 실행할 수 없습니다. 답변은 직접 써서 보낼 수 있습니다.' },
+  daily_limit: { text: '오늘 쓸 수 있는 AI 실행 횟수를 모두 썼습니다. 요청은 그대로 남아 있고, 답변은 직접 써서 보낼 수 있습니다. 횟수는 매일 오전 9시(한국 시간)에 초기화됩니다.' },
+  too_long: { text: '대화가 너무 길어 AI로 실행할 수 없습니다. 답변은 직접 써서 보낼 수 있습니다.' },
   not_found: { text: '요청을 찾을 수 없습니다.' },
   stale: { text: '그사이 새 메시지가 도착해 실행하지 않았습니다. 내용을 다시 확인해 주세요.' },
   busy: { text: '이미 실행 중입니다. 잠시 뒤 새로고침해 주세요.' },
@@ -54,8 +58,9 @@ const time = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 
 const card = 'rounded-lg border border-border bg-card p-4 sm:p-6'
 const tall = 'h-11 w-full px-5 sm:w-auto'
 
+type Run = { skill: 'agent-text-task' | 'workers-ai-reply' | 'record-request'; ai: { usedToday: number; dailyLimit: number } | null }
 type Overview =
-  | { inboxes: Inbox[]; open: { thread: Thread; busy: boolean }[]; done: Thread[]; canRun: boolean; suggestedSlug: string }
+  | { inboxes: Inbox[]; open: { thread: Thread; busy: boolean }[]; done: Thread[]; run: Run | null; suggestedSlug: string }
   | 'unavailable'
 
 async function load(): Promise<Overview> {
@@ -66,7 +71,7 @@ async function load(): Promise<Overview> {
     import('@/lib/pomi/config'),
   ])
   try {
-    const { inboxes, threads, skill } = await ownerOverview(OPERATOR_ID)
+    const { inboxes, threads, skill, ai } = await ownerOverview(OPERATOR_ID)
     const slug = defaultInboxSlug()
     const now = Date.now()
     return {
@@ -76,7 +81,7 @@ async function load(): Promise<Overview> {
         busy: thread.state === 'running' && now - (thread.run?.startedAt ?? 0) < RUN_STALE_MS,
       })),
       done: threads.filter((t) => !isOpen(t)).slice(0, 20),
-      canRun: skill !== null,
+      run: skill && { skill: skill.id, ai },
       suggestedSlug: slug && !inboxes.some((i) => i.slug === slug) ? slug : '',
     }
   } catch (error) {
@@ -115,6 +120,7 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
           </p>
         )}
 
+        {session && <AutoRefresh />}
         {!session ? <SignIn /> : overview === 'unavailable' || !overview ? <Unavailable csrf={session.csrf} /> : <Desk csrf={session.csrf} {...overview} />}
       </div>
     </PublicShell>
@@ -160,16 +166,16 @@ function Unavailable({ csrf }: { csrf: string }) {
   )
 }
 
-function Desk({ csrf, inboxes, open, done, canRun, suggestedSlug }: Exclude<Overview, 'unavailable'> & { csrf: string }) {
+function Desk({ csrf, inboxes, open, done, run, suggestedSlug }: Exclude<Overview, 'unavailable'> & { csrf: string }) {
   return (
     <>
       <section aria-labelledby="open-title" className="space-y-4">
         <h2 id="open-title" className="text-xl font-semibold tracking-tight">
           처리할 요청 {open.length}건
         </h2>
-        {open.length === 0 && <p className={`${card} text-sm text-muted-foreground`}>지금 처리할 요청이 없습니다. 새 요청은 새로고침하면 나타납니다.</p>}
+        {open.length === 0 && <p className={`${card} text-sm text-muted-foreground`}>지금 처리할 요청이 없습니다. 새 요청은 자동 새로고침 때 나타납니다.</p>}
         {open.map(({ thread, busy }) => (
-          <Hold key={thread.id} thread={thread} busy={busy} csrf={csrf} canRun={canRun} />
+          <Hold key={thread.id} thread={thread} busy={busy} csrf={csrf} run={run} />
         ))}
       </section>
 
@@ -263,7 +269,7 @@ function Sender({ thread }: { thread: Thread }) {
         </p>
       )}
       {thread.channel === 'a2a' && (
-        <p className="text-muted-foreground">{thread.passport === 'verified' ? 'ERC-8004 등록을 확인했습니다.' : 'ERC-8004 등록은 확인하지 않았습니다.'}</p>
+        <p className="text-muted-foreground">{thread.passport === 'verified' ? 'ERC-8004 테스트넷 등록을 확인했습니다. (verified)' : 'ERC-8004 등록은 확인하지 않았습니다. (not_checked)'}</p>
       )}
     </div>
   )
@@ -286,7 +292,15 @@ function Turns({ thread }: { thread: Thread }) {
   )
 }
 
-function Hold({ thread, busy, csrf, canRun }: { thread: Thread; busy: boolean; csrf: string; canRun: boolean }) {
+const RUN_NOTES: Record<Run['skill'], string> = {
+  'agent-text-task': '이 수신함의 에이전트가 자기 모델로 답변 초안을 씁니다. 도구를 쓰지 않으며, 돈도 움직이지 않습니다.',
+  'workers-ai-reply':
+    'Cloudflare Workers AI의 작은 모델이 답변 초안을 씁니다. 초안은 틀릴 수 있으니 보내기 전에 확인해 주세요. 도구를 쓰거나 요청한 일을 대신 하지 않으며, 돈도 움직이지 않습니다.',
+  'record-request': '요청을 기록하고 서명 영수증이 담긴 답변 초안을 만듭니다. AI 모델을 실행하거나 요청한 일을 대신 하지 않으며, 돈도 움직이지 않습니다.',
+}
+
+function Hold({ thread, busy, csrf, run }: { thread: Thread; busy: boolean; csrf: string; run: Run | null }) {
+  const blocked = !run ? NOTICES.run_unavailable.text : run.ai && run.ai.usedToday >= run.ai.dailyLimit ? NOTICES.daily_limit.text : null
   const hidden = (
     <>
       <input type="hidden" name="csrf" value={csrf} />
@@ -322,18 +336,19 @@ function Hold({ thread, busy, csrf, canRun }: { thread: Thread; busy: boolean; c
         <p className="text-sm">실행 중입니다. 잠시 뒤 새로고침해 주세요.</p>
       ) : (
         <>
-          {canRun ? (
+          {run && !blocked ? (
             <form method="post" action="/api/a2a/approvals/action" className="space-y-2">
               {hidden}
               <Button type="submit" name="action" value="run" variant={thread.draft === null ? 'default' : 'outline'} className={tall}>
                 {thread.draft === null ? '승인하고 실행' : '다시 실행'}
               </Button>
               <p className="text-sm leading-relaxed text-muted-foreground">
-                요청을 기록하고 서명 영수증이 담긴 답변 초안을 만듭니다. AI 모델을 실행하거나 요청한 일을 대신 하지 않으며, 돈도 움직이지 않습니다.
+                {RUN_NOTES[run.skill]}
+                {run.ai && ` 오늘 ${run.ai.usedToday}/${run.ai.dailyLimit}회 사용했습니다.`}
               </p>
             </form>
           ) : (
-            <p className="text-sm leading-relaxed text-muted-foreground">영수증 서명 키가 없어 실행할 수 없습니다. 답변은 직접 써서 보낼 수 있습니다.</p>
+            <p className="text-sm leading-relaxed text-muted-foreground">{blocked}</p>
           )}
 
           <details>

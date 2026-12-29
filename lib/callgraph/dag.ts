@@ -10,7 +10,7 @@
  * leaves no gap behind. To rule those out, compare against an event hash you
  * recorded elsewhere, or follow `receiptId` to a signed receipt.
  */
-import { and, asc, eq, inArray } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray } from 'drizzle-orm'
 import { callGraphEvent, IFC_LABELS } from '@/lib/db/schema-trust'
 import { hashCanonical, isNonEmptyString, isRecord, isSha256Hex } from '@/lib/trust/envelope'
 import { joinLabels, type TaintLabel } from '@/lib/trust/ifc'
@@ -46,6 +46,8 @@ export interface CallGraphStore {
   insert(event: CallGraphEvent): Promise<boolean>
   find(taskId: string, eventHashes: readonly string[]): Promise<CallGraphEvent[]>
   listByTask(taskId: string): Promise<CallGraphEvent[]>
+  /** The task's newest events, newest first. */
+  recent(taskId: string, limit: number): Promise<CallGraphEvent[]>
 }
 
 export interface DagIntegrity {
@@ -201,6 +203,9 @@ export function createMemoryCallGraphStore(): CallGraphStore {
     async listByTask(taskId) {
       return structuredClone([...rows.values()].filter((e) => e.taskId === taskId))
     },
+    async recent(taskId, limit) {
+      return structuredClone([...rows.values()].filter((e) => e.taskId === taskId).reverse().slice(0, limit))
+    },
   }
 }
 
@@ -229,5 +234,13 @@ export const postgresCallGraphStore: CallGraphStore = {
       .from(callGraphEvent)
       .where(eq(callGraphEvent.taskId, taskId))
       .orderBy(asc(callGraphEvent.createdAt), asc(callGraphEvent.eventHash))
+  },
+  async recent(taskId, limit) {
+    return (await database())
+      .select()
+      .from(callGraphEvent)
+      .where(eq(callGraphEvent.taskId, taskId))
+      .orderBy(desc(callGraphEvent.createdAt), desc(callGraphEvent.eventHash))
+      .limit(limit)
   },
 }

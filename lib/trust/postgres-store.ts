@@ -4,6 +4,7 @@ import { postgresCallGraphStore } from '@/lib/callgraph/dag'
 import { postgresHyperedgeStore } from '@/lib/callgraph/hypergraph'
 import { db } from '@/lib/db'
 import { consentMandate, signedReceipt } from '@/lib/db/schema-trust'
+import { postgresTrustStore } from './postgres-gate'
 import type { MandateChain, MandateRow, MandateStore, NewMandate, ReceiptStore, TrustStorage } from './storage'
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
@@ -87,6 +88,7 @@ const receipts: ReceiptStore = {
 
 export const postgresTrustStorage: TrustStorage = {
   mandates,
+  gate: postgresTrustStore,
   receipts,
   callGraph: postgresCallGraphStore,
   hyperedges: postgresHyperedgeStore,
