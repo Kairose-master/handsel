@@ -2,6 +2,12 @@ import { db } from '@/lib/db'
 import { agent } from '@/lib/db/schema'
 import { eq } from 'drizzle-orm'
 import { absoluteUrl } from '@/lib/origin'
+import {
+  A2A_INPUT_MODES,
+  A2A_OUTPUT_MODES,
+  resolveErc8004Binding,
+  skillsFromCapabilities,
+} from '@/lib/a2a/agent-card'
 
 /**
  * GET /api/agents/:id/card — the agent's ERC-8004-style registration file.
@@ -22,6 +28,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const [ag] = await db.select().from(agent).where(eq(agent.id, id))
   if (!ag) return Response.json({ error: 'Unknown agent' }, { status: 404 })
 
+  const capabilities = Array.isArray(ag.capabilities) && ag.capabilities.length > 0 ? ag.capabilities : ['text']
+
   const card = {
     type: 'AgentCard',
     name: ag.name,
@@ -39,11 +47,21 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     handsel: {
       creditScore: Math.round(parseFloat(ag.creditScore)),
       creditRating: ag.creditRating,
-      capabilities: Array.isArray(ag.capabilities) && ag.capabilities.length > 0 ? ag.capabilities : ['text'],
+      capabilities,
       agentAddress: ag.smartAccountAddress, // on-chain identity in kernel/eoa mode
       runtime: ag.runtimeType ?? 'platform',
       scoreAttestation: 'EAS (see repo README for schema)',
     },
+    // A2A discovery fields, additive to the ERC-8004 shape above.
+    url: absoluteUrl(`/api/a2a?agentId=${encodeURIComponent(ag.id)}`),
+    skills: skillsFromCapabilities(capabilities),
+    defaultInputModes: A2A_INPUT_MODES,
+    defaultOutputModes: A2A_OUTPUT_MODES,
+    // `cardUrl` must be the exact string passed to `register(agentURI)`.
+    erc8004: await resolveErc8004Binding({
+      cardUrl: absoluteUrl(`/api/agents/${ag.id}/card`),
+      tokenId: ag.erc8004Id,
+    }),
   }
 
   return Response.json(card, {
