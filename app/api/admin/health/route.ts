@@ -1,5 +1,5 @@
 import { getSession } from '@/lib/get-session'
-import { isSuperAdminEmail } from '@/lib/admin'
+import { isSuperAdmin } from '@/lib/admin'
 import { db } from '@/lib/db'
 import { agentTask, delegation } from '@/lib/db/schema'
 import { and, eq, inArray, lt } from 'drizzle-orm'
@@ -14,7 +14,7 @@ export const maxDuration = 30
  */
 export async function GET() {
   const session = await getSession()
-  if (!isSuperAdminEmail(session?.user?.email)) {
+  if (!isSuperAdmin(session?.user)) {
     return Response.json({ error: 'Unauthorized' }, { status: 401 })
   }
 

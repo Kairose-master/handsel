@@ -165,6 +165,7 @@ enforces it.
 | **Being found by agents — the x402 Bazaar** | `lib/x402-catalog.ts` (the one price map, with schemas + `discoverable`), `lib/cdp-facilitator.ts` (CDP settles when `CDP_API_KEY_*` set), `GET /api/x402/catalog` = `/.well-known/x402.json`, **`docs/bazaar-listing.md`** (operator steps, traps) |
 | Seeding the board with real jobs from real demand | `data/seed-needs/`, `scripts/seed-needs.mjs` — through the paid door, never a table write |
 | How the X account is run (editorial, not code) | `docs/social/x.md` |
+| Who is the superadmin, and how to make one safely | `lib/admin.ts` (`isSuperAdmin`), `scripts/provision-superadmin.mjs`, `lib/reserved-emails.ts`, **`docs/admin-provisioning.md`** |
 | Setup self-check | `app/(dashboard)/doctor/page.tsx`, `lib/github-doctor.ts` |
 
 ## The collaboration layer (read `docs/collaboration.md`)

@@ -1,7 +1,7 @@
 import { planDelegation } from '@/lib/delegation'
 import { db } from '@/lib/db'
 import { user } from '@/lib/db/schema'
-import { eq } from 'drizzle-orm'
+import { isHouseOwner } from '@/lib/house-owner'
 
 /**
  * Public demo of the real delegation planner — the core of the connector's
@@ -40,7 +40,7 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ error: 'goal must be 10-500 chars' }, { status: 400 })
   }
 
-  const [owner] = await db.select({ id: user.id }).from(user).where(eq(user.email, 'faucet@handsel.internal'))
+  const [owner] = await db.select({ id: user.id }).from(user).where(isHouseOwner())
   if (!owner) return Response.json({ error: 'demo engine not configured' }, { status: 503 })
 
   try {

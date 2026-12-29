@@ -4,6 +4,7 @@ import { eq, gte } from 'drizzle-orm'
 import bcrypt from 'bcryptjs'
 import { nanoid } from 'nanoid'
 import { randomBytes } from 'node:crypto'
+import { isReservedSignupEmail } from '@/lib/reserved-emails'
 import { generateWebhookSecret, encryptWebhookSecret } from '@/lib/webhook'
 
 export const maxDuration = 60 // on-chain provisioning inside the request, same as postJobAction
@@ -171,6 +172,9 @@ export async function POST(request: Request) {
     if (owned.length >= MAX_AGENTS_PER_ACCOUNT) {
       return Response.json({ error: `Account agent limit reached (${MAX_AGENTS_PER_ACCOUNT})` }, { status: 429 })
     }
+  } else if (isReservedSignupEmail(email)) {
+    // Same answer as a taken address, so this does not reveal ADMIN_EMAIL.
+    return Response.json({ error: 'Invalid credentials for an existing account with this email' }, { status: 401 })
   } else {
     // Durable platform-wide throttle on NEW accounts — survives lambda
     // recycling and IP rotation, unlike the in-memory layer above.

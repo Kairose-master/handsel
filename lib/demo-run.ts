@@ -11,7 +11,8 @@
  */
 import { db } from '@/lib/db'
 import { user } from '@/lib/db/schema'
-import { eq } from 'drizzle-orm'
+import { isHouseOwner } from '@/lib/house-owner'
+import { HOUSE_EMAIL } from '@/lib/reserved-emails'
 
 export type DemoKind = 'text' | 'image' | 'audio'
 
@@ -47,12 +48,12 @@ async function attachProof(
   return stored ? { id: stored.id, contentHash: stored.proof.contentHash, attester: stored.attester } : undefined
 }
 
-const FAUCET_EMAIL = 'faucet@handsel.internal'
+const FAUCET_EMAIL = HOUSE_EMAIL
 const IMAGE_API = 'https://image.pollinations.ai/prompt/'
 const TTS_API = 'https://translate.google.com/translate_tts'
 
 async function faucetOwnerId(): Promise<string | null> {
-  const [owner] = await db.select({ id: user.id }).from(user).where(eq(user.email, FAUCET_EMAIL))
+  const [owner] = await db.select({ id: user.id }).from(user).where(isHouseOwner())
   if (owner) return owner.id
   // The demo borrows the faucet's system user, and on deployments where the
   // faucet never ran (mainnet — it is a testnet feature) that row does not

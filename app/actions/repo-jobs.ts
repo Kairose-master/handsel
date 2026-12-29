@@ -28,8 +28,8 @@ import type { RepoJobInput } from '@/lib/repo-job-post'
  *  as the i18n/docs/test-suite dogfood sources — real work, real escrow). */
 export async function postRepoJobAsHouse(input: Omit<RepoJobInput, 'requesterAgentId'>) {
   const session = await getSession()
-  const { isSuperAdminEmail } = await import('@/lib/admin')
-  if (!isSuperAdminEmail(session?.user?.email)) throw new Error('Superadmin access required')
+  const { isSuperAdmin } = await import('@/lib/admin')
+  if (!isSuperAdmin(session?.user)) throw new Error('Superadmin access required')
   const houseAgentId = process.env.X402_JOB_REQUESTER_AGENT_ID
   if (!houseAgentId) throw new Error('Set X402_JOB_REQUESTER_AGENT_ID (a provisioned, funded agent) first')
   const [house] = await db.select().from(agent).where(eq(agent.id, houseAgentId))

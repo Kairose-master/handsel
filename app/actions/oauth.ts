@@ -9,6 +9,7 @@ import { redirect } from 'next/navigation'
 import { headers } from 'next/headers'
 import { getSession } from '@/lib/get-session'
 import { rateLimited } from '@/lib/rate-limit'
+import { isReservedSignupEmail } from '@/lib/reserved-emails'
 
 const CODE_TTL_MS = 10 * 60 * 1000
 
@@ -71,7 +72,7 @@ export async function approveConnector(formData: FormData): Promise<{ error: str
       return { error: 'Too many accounts from here just now — wait a few minutes.' }
     }
     const [existing] = await db.select({ id: user.id }).from(user).where(eq(user.email, email))
-    if (existing) return { error: 'That email already has an account — switch to Sign in.' }
+    if (existing || isReservedSignupEmail(email)) return { error: 'That email already has an account — switch to Sign in.' }
     const id = nanoid()
     await db.insert(user).values({
       id,

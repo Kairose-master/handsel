@@ -14,12 +14,14 @@ import { user, agent } from '@/lib/db/schema'
 import { and, desc, eq } from 'drizzle-orm'
 import { nanoid } from 'nanoid'
 import { sendAgentMessage } from '@/lib/agent-messages'
+import { isHouseOwner } from '@/lib/house-owner'
+import { HOUSE_EMAIL } from '@/lib/reserved-emails'
 
-const BROKER_EMAIL = 'faucet@handsel.internal' // reuse the house owner account
+const BROKER_EMAIL = HOUSE_EMAIL // reuse the house owner account
 const BROKER_NAME = 'Ledger Broker'
 
 async function ensureBrokerAgent(): Promise<string> {
-  let [owner] = await db.select().from(user).where(eq(user.email, BROKER_EMAIL))
+  let [owner] = await db.select().from(user).where(isHouseOwner())
   if (!owner) {
     const id = nanoid()
     await db.insert(user).values({ id, email: BROKER_EMAIL, name: 'Handsel Faucet', emailVerified: true })

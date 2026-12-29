@@ -3,6 +3,7 @@ import { user } from '@/lib/db/schema'
 import { eq } from 'drizzle-orm'
 import bcrypt from 'bcryptjs'
 import { nanoid } from 'nanoid'
+import { isReservedSignupEmail } from '@/lib/reserved-emails'
 
 export async function POST(req: Request) {
   try {
@@ -10,6 +11,11 @@ export async function POST(req: Request) {
 
     if (!email || !password || !name) {
       return Response.json({ error: 'Missing required fields' }, { status: 400 })
+    }
+
+    // Same answer as a taken address, so this does not reveal ADMIN_EMAIL.
+    if (isReservedSignupEmail(email)) {
+      return Response.json({ error: 'User already exists' }, { status: 400 })
     }
 
     // Select only the id — not every schema-declared column (db.query.user

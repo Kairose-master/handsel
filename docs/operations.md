@@ -14,7 +14,8 @@ deploy that touches `lib/db/schema.ts`, run the migration **immediately** —
 the app tolerates missing columns on most read paths (falls back to
 defaults), but full-row selects can error until the migration lands.
 
-As the superadmin (`ADMIN_EMAIL` account), in a signed-in browser tab:
+As the superadmin (the verified `ADMIN_EMAIL` account, see
+`docs/admin-provisioning.md`), in a signed-in browser tab:
 
 ```js
 fetch('/api/admin/migrate', { method: 'POST' }).then(r => r.json()).then(console.log)

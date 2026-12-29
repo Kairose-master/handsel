@@ -21,8 +21,10 @@ import { and, eq, gte } from 'drizzle-orm'
 import { nanoid } from 'nanoid'
 import { logPlatformEvent } from '@/lib/platform-feed'
 import { sealForInsert } from '@/lib/spec-hash'
+import { isHouseOwner } from '@/lib/house-owner'
+import { HOUSE_EMAIL } from '@/lib/reserved-emails'
 
-export const FAUCET_EMAIL = 'faucet@handsel.internal'
+export const FAUCET_EMAIL = HOUSE_EMAIL
 export const FAUCET_AGENT_NAME = 'Job Faucet'
 
 /** New-miner grace window: for this long after a faucet job is posted,
@@ -39,7 +41,7 @@ let cachedFaucetAgentIdForReserve: string | null = null
  *  (no faucet jobs exist before then, so nothing to reserve). */
 export async function faucetAgentId(): Promise<string | null> {
   if (cachedFaucetAgentIdForReserve) return cachedFaucetAgentIdForReserve
-  const [owner] = await db.select({ id: user.id }).from(user).where(eq(user.email, FAUCET_EMAIL))
+  const [owner] = await db.select({ id: user.id }).from(user).where(isHouseOwner())
   if (!owner) return null
   const [a] = await db
     .select({ id: agent.id })
@@ -261,7 +263,7 @@ export async function ensureFaucetAgent(): Promise<typeof agent.$inferSelect | n
     if (cached) return cached
   }
 
-  let [owner] = await db.select().from(user).where(eq(user.email, FAUCET_EMAIL))
+  let [owner] = await db.select().from(user).where(isHouseOwner())
   if (!owner) {
     const id = nanoid()
     await db.insert(user).values({ id, email: FAUCET_EMAIL, name: 'Handsel Faucet', emailVerified: true })

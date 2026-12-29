@@ -29,7 +29,7 @@ export async function getSession() {
     if (!sess || new Date(sess.expiresAt) < new Date()) return null
 
     const [u] = await db
-      .select({ id: user.id, email: user.email, name: user.name })
+      .select({ id: user.id, email: user.email, emailVerified: user.emailVerified, name: user.name })
       .from(user)
       .where(eq(user.id, sess.userId))
 
@@ -39,6 +39,7 @@ export async function getSession() {
       user: {
         id: u.id,
         email: u.email,
+        emailVerified: u.emailVerified,
         name: u.name,
       },
       session: sess,

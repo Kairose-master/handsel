@@ -43,12 +43,14 @@ migration은 api Worker에만 있으므로 api를 pages보다 먼저 배포한�
 
 ## 관리자 API
 
+`ADMIN_EMAIL`로 가입한 것만으로는 관리자가 아니다. 관리자 만드는 방법은 `docs/admin-provisioning.md`에 있다.
+
 | API | 인증 | Cloudflare |
 |---|---|---|
-| `health` | `ADMIN_EMAIL` 세션 | 포함. 읽기 전용 |
+| `health` | 인증된 `ADMIN_EMAIL` 세션 | 포함. 읽기 전용 |
 | `job-diag` | `CRON_SECRET` Bearer | 포함. 읽기 전용 |
-| `i18n` | `ADMIN_EMAIL` 세션 | 포함. POST는 UI 번역을 저장하고 LLM API를 호출한다 |
-| `migrate` | `ADMIN_EMAIL` 세션 | 제외. 스키마를 바꾸고 조건부 `DROP TABLE`이 있다 |
+| `i18n` | 인증된 `ADMIN_EMAIL` 세션 | 포함. POST는 UI 번역을 저장하고 LLM API를 호출한다 |
+| `migrate` | 인증된 `ADMIN_EMAIL` 세션 | 제외. 스키마를 바꾸고 조건부 `DROP TABLE`이 있다 |
 | `rescore`, `dedupe-completions` | `CRON_SECRET` | 제외. 점수를 다시 쓰고 온체인 registry에 서명할 수 있다 |
 | `demo-negotiation` | `CRON_SECRET` | 제외. 데모 메시지를 만든다 |
 | `set-faucet-key` | `CRON_SECRET` | 제외. API 키를 저장한다 |

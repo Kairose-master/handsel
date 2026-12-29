@@ -3,12 +3,12 @@
 import { getSession } from '@/lib/get-session'
 import { revalidatePath } from 'next/cache'
 import { asActionError } from '@/lib/action-error'
-import { isSuperAdminEmail, listGrants, grantPermission, revokePermission, PERMISSIONS, type Permission } from '@/lib/admin'
+import { isSuperAdmin, listGrants, grantPermission, revokePermission, PERMISSIONS, type Permission } from '@/lib/admin'
 
 async function requireSuperAdmin() {
   const session = await getSession()
   if (!session?.user) throw new Error('Unauthorized')
-  if (!isSuperAdminEmail(session.user.email)) throw new Error('Superadmin access required')
+  if (!isSuperAdmin(session.user)) throw new Error('Superadmin access required')
   return session.user
 }
 
