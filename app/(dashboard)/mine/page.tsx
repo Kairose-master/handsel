@@ -16,6 +16,7 @@ import {
 import { Celebration } from '@/components/celebration'
 import { useI18n } from '@/lib/i18n'
 import { CLOUD_PRESETS } from '@/lib/cloud-providers'
+import { startPolling } from '@/lib/poll'
 
 type Console_ = Awaited<ReturnType<typeof getWorkerConsole>>
 type Worker = Console_['workers'][number]
@@ -64,7 +65,6 @@ export default function WorkerConsolePage() {
   const [cloudKey, setCloudKey] = useState('')
   const [celebrate, setCelebrate] = useState(false)
   const prevJobsRef = useRef<number | null>(null)
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   const refresh = useCallback(
     () =>
@@ -98,10 +98,7 @@ export default function WorkerConsolePage() {
 
   useEffect(() => {
     refresh().finally(() => setLoading(false))
-    pollRef.current = setInterval(refresh, 10_000)
-    return () => {
-      if (pollRef.current) clearInterval(pollRef.current)
-    }
+    return startPolling(refresh, 10_000)
   }, [refresh])
 
   const handleStartMining = async () => {

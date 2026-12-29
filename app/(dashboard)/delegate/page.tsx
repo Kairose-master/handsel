@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { GitBranch, Loader2, Play, Trash2, CheckCircle2, XCircle, Clock } from 'lucide-react'
 import {
   createDelegationPlan,
@@ -11,6 +11,7 @@ import {
 } from '@/app/actions/delegate'
 import { useI18n } from '@/lib/i18n'
 import { graphToDsl } from '@/lib/collab-dsl'
+import { startPolling } from '@/lib/poll'
 
 type Delegations = Awaited<ReturnType<typeof getMyDelegations>>
 type Delegation = Delegations[number]
@@ -28,7 +29,6 @@ export default function DelegatePage() {
   const [agents, setAgents] = useState<AgentOption[]>([])
   const [rows, setRows] = useState<Delegations>([])
   const [loading, setLoading] = useState(true)
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   const refresh = useCallback(async () => {
     // Fetched independently on purpose: one failing (e.g. delegations
@@ -49,13 +49,14 @@ export default function DelegatePage() {
   useEffect(() => {
     refresh()
     // The status read doubles as the verification/finalization tick, so
-    // polling IS the orchestrator's heartbeat while this page is open.
-    pollRef.current = setInterval(refresh, 8000)
+    // polling IS the orchestrator's heartbeat while someone is at this page.
+    // In a hidden or unattended tab, /api/cron/settle is what advances it.
+    const stop = startPolling(refresh, 8000)
     // Safety net: a slow first response must degrade to "show what we
     // have" (the next poll will fill in), never an indefinite spinner.
     const failsafe = setTimeout(() => setLoading(false), 10_000)
     return () => {
-      if (pollRef.current) clearInterval(pollRef.current)
+      stop()
       clearTimeout(failsafe)
     }
   }, [refresh])

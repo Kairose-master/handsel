@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { startPolling } from '@/lib/poll'
 
 /**
  * x402, verifiable instead of illustrated.
@@ -67,10 +68,10 @@ export function X402Live() {
         .then((d: LiveStats) => alive && setStats(d))
         .catch(() => {})
     load()
-    const t = setInterval(load, 20_000)
+    const stop = startPolling(load, 20_000)
     return () => {
       alive = false
-      clearInterval(t)
+      stop()
       timers.current.forEach(clearTimeout)
     }
   }, [])

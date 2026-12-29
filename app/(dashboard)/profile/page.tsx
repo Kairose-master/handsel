@@ -62,6 +62,7 @@ import { getBalanceSheet, type BalanceSheet } from '@/app/actions/balance-sheet'
 import { useI18n } from '@/lib/i18n'
 import { CreditEvolutionChart } from '@/components/charts'
 import { LiveTaskProgress } from '@/components/live-task-progress'
+import { startPolling } from '@/lib/poll'
 
 type OnchainInfo = {
   configured: boolean
@@ -441,7 +442,7 @@ export default function ProfilePage() {
 
   const [balanceSheet, setBalanceSheet] = useState<BalanceSheet | null>(null)
 
-  const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const stopPollRef = useRef<(() => void) | null>(null)
 
   const refresh = useCallback(async (id: string) => {
     const [profileRes, eventsRes, historyRes, drawsData, onchainData] = await Promise.all([
@@ -521,7 +522,7 @@ export default function ProfilePage() {
     }
     init()
     return () => {
-      if (pollRef.current) clearTimeout(pollRef.current)
+      stopPollRef.current?.()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refresh, searchParams])
@@ -538,24 +539,32 @@ export default function ProfilePage() {
 
   const pollTask = useCallback(
     (id: string, taskId: string) => {
+      let done = false
+      const finish = () => {
+        done = true
+        stop()
+        setRunning(false)
+      }
       const tick = async () => {
         try {
           const res = await fetch(`/api/agents/${id}/tasks/${taskId}`)
           if (!res.ok) throw new Error(`Poll failed (${res.status})`)
           const data: TaskResult = await res.json()
+          if (done) return
           setLastRun(data)
           if (data.status === 'completed' || data.status === 'failed') {
-            setRunning(false)
+            finish()
             await refresh(id)
-            return
           }
-          pollRef.current = setTimeout(tick, 2500)
         } catch (error) {
+          if (done) return
           setRunError(error instanceof Error ? error.message : String(error))
-          setRunning(false)
+          finish()
         }
       }
-      pollRef.current = setTimeout(tick, 2000)
+      stopPollRef.current?.()
+      const stop = startPolling(tick, 2500)
+      stopPollRef.current = stop
     },
     [refresh],
   )
@@ -1513,8 +1522,7 @@ function RuntimeCard({ agentId }: { agentId: string }) {
   // ~3s; consider it online if we heard from it in the last 30s).
   useEffect(() => {
     if (runtimeType !== 'local') return
-    const t = setInterval(() => load().catch(() => {}), 5000)
-    return () => clearInterval(t)
+    return startPolling(load, 5000)
   }, [runtimeType, load])
   const workerOnline = lastPollAt !== null && Date.now() - new Date(lastPollAt).getTime() < 30_000
 

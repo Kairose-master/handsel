@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Loader2, FlaskConical, Play, CheckCircle2, XCircle, Check, X } from 'lucide-react'
 import {
   getVerifiedTasks,
@@ -10,6 +10,7 @@ import {
   rejectVerifiedTaskProposal,
 } from '@/app/actions/verified'
 import { useI18n } from '@/lib/i18n'
+import { startPolling } from '@/lib/poll'
 
 type Task = {
   id: string
@@ -59,43 +60,23 @@ export default function VerifyPage() {
   const [difficulty, setDifficulty] = useState('3')
   const [bounty, setBounty] = useState('25')
 
-  const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-
   const refresh = useCallback(async () => {
     const data = await getVerifiedTasks()
     setConfigured(data.configured)
     if (data.explorer) setExplorer(data.explorer)
     setTasks(data.tasks as Task[])
     setMyAgents(data.myAgents)
-    return data.tasks as Task[]
   }, [])
-
-  // Poll while any task is in flight.
-  const schedulePoll = useCallback(
-    (current: Task[]) => {
-      if (pollRef.current) clearTimeout(pollRef.current)
-      if (current.some((t) => ACTIVE.has(t.status))) {
-        pollRef.current = setTimeout(async () => {
-          try {
-            schedulePoll(await refresh())
-          } catch {
-            /* transient */
-          }
-        }, 4000)
-      }
-    },
-    [refresh],
-  )
 
   useEffect(() => {
     refresh()
-      .then(schedulePoll)
       .catch((e) => setError(e instanceof Error ? e.message : String(e)))
       .finally(() => setLoading(false))
-    return () => {
-      if (pollRef.current) clearTimeout(pollRef.current)
-    }
-  }, [refresh, schedulePoll])
+  }, [refresh])
+
+  // Poll while any task is in flight.
+  const inFlight = tasks.some((t) => ACTIVE.has(t.status))
+  useEffect(() => (inFlight ? startPolling(refresh, 4000) : undefined), [inFlight, refresh])
 
   const provisioned = myAgents.filter((a) => a.provisioned)
 
@@ -114,7 +95,7 @@ export default function VerifyPage() {
         difficulty: parseInt(difficulty, 10) as 1 | 2 | 3 | 4 | 5,
         bountyUsd: parseFloat(bounty),
       })
-      schedulePoll(await refresh())
+      await refresh()
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -127,7 +108,7 @@ export default function VerifyPage() {
     setError(null)
     try {
       await acceptVerifiedTaskProposal(id)
-      schedulePoll(await refresh())
+      await refresh()
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {

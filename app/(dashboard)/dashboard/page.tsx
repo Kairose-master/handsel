@@ -8,6 +8,7 @@ import { getPlatformFeed } from '@/app/actions/feed'
 import { useI18n } from '@/lib/i18n'
 import { Chip, PageHead, Panel, StatusDot } from '@/components/deck'
 import { OfficeControlStrip } from '@/components/office-control-strip'
+import { startPolling } from '@/lib/poll'
 
 type FeedEvent = { id: string; kind: string; summary: string; createdAt: string | Date }
 
@@ -35,10 +36,10 @@ function LiveActivityFeed() {
           if (!cancelled) setLoading(false)
         })
     load()
-    const interval = setInterval(load, 5000)
+    const stop = startPolling(load, 5000)
     return () => {
       cancelled = true
-      clearInterval(interval)
+      stop()
     }
   }, [])
 

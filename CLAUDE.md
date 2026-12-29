@@ -166,6 +166,7 @@ enforces it.
 | Seeding the board with real jobs from real demand | `data/seed-needs/`, `scripts/seed-needs.mjs` — through the paid door, never a table write |
 | How the X account is run (editorial, not code) | `docs/social/x.md` |
 | Who is the superadmin, and how to make one safely | `lib/admin.ts` (`isSuperAdmin`), `scripts/provision-superadmin.mjs`, `lib/reserved-emails.ts`, **`docs/admin-provisioning.md`** |
+| A screen that re-reads the database on a timer | `lib/poll.ts` (`startPolling`) — stops in a hidden tab, backs off without input, so a serverless Postgres can suspend; `tests/poll.test.ts` rejects a bare `setInterval` |
 | Setup self-check | `app/(dashboard)/doctor/page.tsx`, `lib/github-doctor.ts` |
 
 ## The collaboration layer (read `docs/collaboration.md`)

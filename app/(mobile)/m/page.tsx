@@ -25,6 +25,7 @@ import type { Room } from '@/app/(dashboard)/office/game/world'
 import { myOfficeWorld } from '@/app/actions/office'
 import type { ArtifactFlight } from '@/lib/office-world-data'
 import '@/app/(dashboard)/office/game/office-tactical.css'
+import { startPolling } from '@/lib/poll'
 
 const POLL_MS = 12_000
 const SLOT = 0
@@ -55,10 +56,10 @@ export default function MobileOfficePage() {
       }
     }
     poll()
-    const interval = setInterval(poll, POLL_MS)
+    const stop = startPolling(poll, POLL_MS)
     return () => {
       dead = true
-      clearInterval(interval)
+      stop()
     }
   }, [])
 

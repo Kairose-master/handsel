@@ -11,6 +11,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { getWorldState, type WorldState } from '@/app/actions/world'
 import './world.css'
+import { startPolling } from '@/lib/poll'
 
 /** Platform base for artifact URLs — the arcade may render outside the app
  *  origin, so build absolute /api/artifacts links. */
@@ -37,10 +38,10 @@ function VaultGauge() {
         .then((d) => !dead && setV(d))
         .catch(() => {})
     load()
-    const t = setInterval(load, 15_000)
+    const stop = startPolling(load, 15_000)
     return () => {
       dead = true
-      clearInterval(t)
+      stop()
     }
   }, [])
   if (!v?.deployed || !v.state) return null
@@ -148,10 +149,10 @@ export default function WorldPage() {
         })
         .catch((e) => !dead && setError(String(e)))
     load()
-    const t = setInterval(load, 12_000)
+    const stop = startPolling(load, 12_000)
     return () => {
       dead = true
-      clearInterval(t)
+      stop()
     }
   }, [])
 
