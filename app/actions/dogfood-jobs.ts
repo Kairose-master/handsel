@@ -26,7 +26,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getSession } from '@/lib/get-session'
-import { isSuperAdminEmail } from '@/lib/admin'
+import { isSuperAdmin } from '@/lib/admin'
 import { db } from '@/lib/db'
 import { agent, jobSpec } from '@/lib/db/schema'
 import { eq } from 'drizzle-orm'
@@ -39,7 +39,7 @@ import { sealForInsert } from '@/lib/spec-hash'
 
 async function requireSuperAdmin() {
   const session = await getSession()
-  if (!isSuperAdminEmail(session?.user?.email)) throw new Error('Superadmin access required')
+  if (!isSuperAdmin(session?.user)) throw new Error('Superadmin access required')
 }
 
 async function houseContext() {

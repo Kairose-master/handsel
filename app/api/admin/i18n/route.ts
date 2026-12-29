@@ -1,5 +1,5 @@
 import { getSession } from '@/lib/get-session'
-import { isSuperAdminEmail } from '@/lib/admin'
+import { isSuperAdmin } from '@/lib/admin'
 import { db } from '@/lib/db'
 import { i18nLocale, i18nString } from '@/lib/db/schema'
 import { DICTIONARIES, LOCALES, type Locale } from '@/lib/i18n-dict'
@@ -28,7 +28,7 @@ const BATCH_SIZE = 20
 
 async function requireSuperAdmin() {
   const session = await getSession()
-  if (!isSuperAdminEmail(session?.user?.email)) return null
+  if (!isSuperAdmin(session?.user)) return null
   return session!.user
 }
 

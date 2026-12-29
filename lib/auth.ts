@@ -12,6 +12,9 @@ export const auth = betterAuth({
         : process.env.V0_RUNTIME_URL),
   emailAndPassword: {
     enabled: true,
+    // The app signs up and in through /api/signup and /api/signin. This
+    // handler's own sign-up would skip their reserved-address check.
+    disableSignUp: true,
     autoSignIn: true,
   },
   trustedOrigins: 

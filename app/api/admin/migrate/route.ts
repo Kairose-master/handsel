@@ -1,5 +1,5 @@
 import { getSession } from '@/lib/get-session'
-import { isSuperAdminEmail } from '@/lib/admin'
+import { isSuperAdmin } from '@/lib/admin'
 import { pool } from '@/lib/db'
 import { sql } from '@/scripts/migrate.mjs'
 
@@ -14,7 +14,7 @@ import { sql } from '@/scripts/migrate.mjs'
  */
 export async function POST() {
   const session = await getSession()
-  if (!isSuperAdminEmail(session?.user?.email)) {
+  if (!isSuperAdmin(session?.user)) {
     return Response.json({ error: 'Unauthorized' }, { status: 401 })
   }
 

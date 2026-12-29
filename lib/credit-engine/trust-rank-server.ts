@@ -75,7 +75,7 @@ async function trustAnchorIds(): Promise<string[]> {
 
   const operatorEmail = process.env.ADMIN_EMAIL
   if (operatorEmail) {
-    const [operator] = await db.select({ id: user.id }).from(user).where(eq(user.email, operatorEmail))
+    const [operator] = await db.select({ id: user.id }).from(user).where(and(eq(user.email, operatorEmail), eq(user.emailVerified, true)))
     if (operator) {
       const owned = await db.select({ id: agent.id }).from(agent).where(eq(agent.userId, operator.id))
       for (const a of owned) ids.add(a.id)

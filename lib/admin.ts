@@ -6,6 +6,12 @@
  * ADMIN_EMAIL (env) is a separate superadmin bootstrap: it implicitly holds
  * every permission and isn't stored as a row, so misconfiguring or clearing
  * the grants table can never lock the platform operator out.
+ *
+ * Matching the address is not enough: password sign-up never checks that the
+ * person owns it, so the row must also be `emailVerified`. Only two things set
+ * that: GitHub sign-in with a GitHub-verified address, and an operator with
+ * database access running scripts/provision-superadmin.mjs.
+ * See docs/admin-provisioning.md.
  */
 import { db } from '@/lib/db'
 import { adminGrant, user } from '@/lib/db/schema'
@@ -16,9 +22,16 @@ import { SAFE_USER_COLUMNS } from '@/lib/db/safe-select'
 export const PERMISSIONS = ['disputes', 'credit_rules', 'agent_messages', 'treasury', 'billing'] as const
 export type Permission = (typeof PERMISSIONS)[number]
 
-export function isSuperAdminEmail(email: string | undefined | null): boolean {
+type AdminCandidate = { email: string; emailVerified: boolean }
+
+function isAdminAddress(email: string): boolean {
   const superEmail = process.env.ADMIN_EMAIL
   return Boolean(superEmail && email === superEmail)
+}
+
+/** The one superadmin decision. Every admin API and server action asks this. */
+export function isSuperAdmin(candidate: AdminCandidate | undefined | null): boolean {
+  return Boolean(candidate && candidate.emailVerified === true && isAdminAddress(candidate.email))
 }
 
 async function hasGrant(userId: string, permission: Permission): Promise<boolean> {
@@ -34,7 +47,7 @@ async function hasGrant(userId: string, permission: Permission): Promise<boolean
 export async function requirePermission(permission: Permission) {
   const session = await getSession()
   if (!session?.user) throw new Error('Unauthorized')
-  if (isSuperAdminEmail(session.user.email)) return session.user
+  if (isSuperAdmin(session.user)) return session.user
   if (await hasGrant(session.user.id, permission)) return session.user
   throw new Error('Admin access required')
 }
@@ -61,7 +74,7 @@ export async function listGrants() {
 export async function grantPermission(email: string, permission: Permission, grantedBy: string) {
   const [target] = await db.select(SAFE_USER_COLUMNS).from(user).where(eq(user.email, email))
   if (!target) throw new Error('No user found with that email')
-  if (isSuperAdminEmail(target.email)) throw new Error('That account is already the superadmin')
+  if (isAdminAddress(target.email)) throw new Error('That account is already the superadmin')
 
   if (await hasGrant(target.id, permission)) return // idempotent
   await db.insert(adminGrant).values({ userId: target.id, permission, grantedBy })
