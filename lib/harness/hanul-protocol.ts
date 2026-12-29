@@ -555,7 +555,7 @@ export type PreflightRequest = {
   action: HarnessAction
   policy?: Partial<HarnessConsentPolicy>
   mandate?: Signed<CartMandate>
-  /** A Hanul peer message to map to A2A; see pomi-a2a-bridge.ts. */
+  /** A Hanul peer message to map to A2A; see hanul-peer-bridge.ts. */
   dispatch?: unknown
 }
 export type RequestEnvelope = SignedHeader & { request: PreflightRequest }

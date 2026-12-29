@@ -1,0 +1,27 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  // Every non-admin page + the core API. Reached only through the router's
+  // service binding, so it has no public URL. Top level = preview.
+  "name": "handsel-preview-pages",
+  "main": "pages-worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".dist/pages/assets", "binding": "ASSETS" },
+  // Pomi inboxes, held threads and used token ids: docs/pomi-a2a.md. Each
+  // Worker has its own objects, so preview and production share nothing.
+  "durable_objects": { "bindings": [{ "name": "POMI_STORE", "class_name": "PomiStoreDO" }] },
+  "migrations": [{ "tag": "pomi-store-v1", "new_sqlite_classes": ["PomiStoreDO"] }],
+  "workers_dev": false,
+  "preview_urls": false,
+  "keep_vars": true,
+  "observability": { "enabled": true },
+  "upload_source_maps": false,
+  "minify": true,
+  "env": {
+    // Wrangler inherits migrations but not durable_objects.
+    "production": {
+      "name": "handsel-pages",
+      "durable_objects": { "bindings": [{ "name": "POMI_STORE", "class_name": "PomiStoreDO" }] }
+    }
+  }
+}

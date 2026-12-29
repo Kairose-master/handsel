@@ -1,0 +1,23 @@
+Handsel
+See LICENSE for the terms that cover this repository as a whole.
+
+This product includes software from Pomi A2A
+  https://github.com/YUINO-INC/pomi-a2a
+  commit e3e8fe98e3133a1075c725a89f1628bbf31df835
+  Copyright 2026 YUINO Inc.
+  Licensed under the Apache License, Version 2.0: lib/pomi/vendor/LICENSE
+
+Files, all in lib/pomi/vendor/, copied from that project's src/ directory:
+  jcs.ts, jws.ts, erc8004.ts, poppy.ts, inbound.ts
+
+Changes made for Handsel:
+  - every file: an origin header was added, and relative imports lost their
+    ".ts" suffix
+  - jws.ts: the in-memory ReplayCache class was removed; Handsel records used
+    token ids in durable storage instead (lib/pomi/replay.ts)
+  - jws.ts: signing and verification pass the key as a JWK, because the
+    Cloudflare Workers runtime rejects a KeyObject there
+
+Pomi, YUINO and Acorn World are names of their owner and are used here only to
+describe where this code and the protocol come from. Handsel is not affiliated
+with or endorsed by YUINO Inc.

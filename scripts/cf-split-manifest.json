@@ -1,0 +1,10 @@
+{
+  "$comment": "Read by scripts/cf-split-build.mjs. Paths are relative to app/. Core API prefixes come from cf-core-manifest.json. excludePricedRoutes: the Cloudflare middleware skips the x402 paywall, so shipping these would give them away.",
+  "excludePrefixes": ["(dashboard)/admin", "api/admin", "api/cron", "api/webhooks", "api/mail"],
+  "excludePricedRoutes": [
+    "api/agents/[id]/report/route.ts",
+    "api/jobs/external/route.ts",
+    "api/market/index/route.ts",
+    "api/storefront/[template]/commission/route.ts"
+  ]
+}

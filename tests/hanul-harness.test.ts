@@ -42,7 +42,7 @@ import {
   parseHandselUri,
   peerMessageToA2A,
   peerQueryToMcp,
-} from '@/lib/harness/pomi-a2a-bridge'
+} from '@/lib/harness/hanul-peer-bridge'
 import { TOOLS } from '@/lib/mcp/tools-manifest'
 
 const AUDIENCE = 'https://handsel.test'
@@ -312,7 +312,7 @@ describe('office-orchestrator', () => {
   })
 })
 
-describe('pomi-a2a-bridge', () => {
+describe('hanul-peer-bridge', () => {
   const erc8004 = { agentRegistry: `eip155:84532:0x${'1'.repeat(40)}`, agentId: '7' }
   const peer = { messageId: 'm1', kind: 'dispatch', peerId: 'peer-1', taskId: 't1', roomId: 'r1', text: 'Do it', data: { n: 1 }, erc8004 }
 

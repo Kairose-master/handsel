@@ -18,7 +18,7 @@ import {
   verifyCartMandate,
   verifyRequestEnvelope,
 } from '@/lib/harness/hanul-protocol'
-import { A2A_METHODS, HANDSEL_RESOURCES, peerMessageToA2A, type A2ARequest } from '@/lib/harness/pomi-a2a-bridge'
+import { A2A_METHODS, HANDSEL_RESOURCES, peerMessageToA2A, type A2ARequest } from '@/lib/harness/hanul-peer-bridge'
 import { absoluteUrl, mcpUrl, origin } from '@/lib/origin'
 
 export const runtime = 'nodejs'

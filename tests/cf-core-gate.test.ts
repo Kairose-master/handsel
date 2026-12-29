@@ -15,9 +15,9 @@ const CORE = [
   '/api/signin', '/api/signout', '/api/signup', '/api/agents/abc/card', '/api/agents/abc/card/',
 ]
 const EXCLUDED = [
-  '/office', '/api', '/api/admin/health', '/api/agents/abc/report', '/api/agents/abc/card/x',
-  '/api/agents/a/b/card', '/solana', '/m', '/api/media', '/startup', '/trusted', '/icons',
-  '/api/admin/logo.png', '/api/media.json',
+  '/admin', '/admin/access', '/api', '/api/admin/health', '/api/agents/abc/report', '/api/agents/abc/card/x',
+  '/api/agents/a/b/card', '/api/cron/settle', '/api/media', '/startup', '/trusted', '/icons',
+  '/api/admin/logo.png', '/api/media.json', '/api/jobs/external', '/api/market/index',
 ]
 const STATIC = [
   '/_next/static/chunks/a.js', '/_next/image', '/favicon.ico', '/robots.txt', '/sitemap.xml', '/icon',
@@ -65,7 +65,7 @@ describe('middleware', () => {
   }
 
   it('refuses an excluded path with the explicit 503', async () => {
-    const res = await call('/solana', '1')
+    const res = await call('/admin/access', '1')
     expect(res.status).toBe(503)
     expect(res.headers.get('Retry-After')).toBe('3600')
     expect(res.headers.get('Cache-Control')).toBe('no-store')
@@ -78,7 +78,7 @@ describe('middleware', () => {
   const SAFARI = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
 
   it('answers a browser page request with a self-contained Korean page', async () => {
-    const res = await call('/explore', '1', undefined, SAFARI)
+    const res = await call('/admin/access', '1', undefined, SAFARI)
     expect(res.status).toBe(503)
     expect(res.headers.get('Content-Type')).toBe('text/html; charset=utf-8')
     expect(res.headers.get('Retry-After')).toBe('3600')
@@ -93,11 +93,11 @@ describe('middleware', () => {
   })
 
   it.each([
-    ['/api/fleet', SAFARI],
-    ['/api/fleet', undefined],
-    ['/explore', undefined],
-    ['/explore', '*/*'],
-    ['/explore', 'application/json'],
+    ['/api/admin/health', SAFARI],
+    ['/api/admin/health', undefined],
+    ['/admin/access', undefined],
+    ['/admin/access', '*/*'],
+    ['/admin/access', 'application/json'],
   ])('keeps UTF-8 JSON for %s with Accept %s', async (pathname, accept) => {
     const res = await call(pathname, '1', undefined, accept)
     expect(res.status).toBe(503)
@@ -109,11 +109,10 @@ describe('middleware', () => {
     expect((await call('/api/mcp', '1')).headers.get('x-middleware-next')).toBe('1')
   })
 
-  it('gates the mobile host too, including the rewrite to /m', async () => {
-    expect((await call('/office', '1', 'm.handsel.example')).status).toBe(503)
-    expect((await call('/', '1', 'm.handsel.example')).status).toBe(503)
-    const page = await call('/', '1', 'm.handsel.example', SAFARI)
-    expect(page.headers.get('Content-Type')).toBe('text/html; charset=utf-8')
+  it('lets the mobile host reach /m now that the mobile page is restored', async () => {
+    expect((await call('/office', '1', 'm.handsel.example')).headers.get('x-middleware-rewrite')).toMatch(/\/m$/)
+    const rewritten = await call('/', '1', 'm.handsel.example')
+    expect(rewritten.headers.get('x-middleware-rewrite')).toMatch(/\/m$/)
   })
 
   it('without the flag keeps the previous behavior', async () => {

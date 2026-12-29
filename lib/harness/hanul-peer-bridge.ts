@@ -1,6 +1,8 @@
 /**
  * Hanul peer messages ↔ A2A JSON-RPC 2.0 and MCP `handsel://` resources.
  *
+ * Not an implementation of the Pomi A2A protocol; that is lib/pomi/.
+ *
  * Translation only: nothing here sends. Whatever crosses the bridge was
  * written by someone else's agent, so every output carries
  * `_meta.trust = 'untrusted_data'`. The tag is set here and never copied from

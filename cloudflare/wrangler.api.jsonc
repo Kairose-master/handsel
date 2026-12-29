@@ -1,0 +1,18 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  // The API routes the pages Worker does not hold. Reached only through the router's
+  // service binding, so it has no public URL. Top level = preview.
+  "name": "handsel-preview-api",
+  "main": ".dist/api/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "keep_vars": true,
+  "observability": { "enabled": true },
+  "upload_source_maps": false,
+  "minify": true,
+  "env": {
+    "production": { "name": "handsel-api" }
+  }
+}

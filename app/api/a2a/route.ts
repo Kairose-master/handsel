@@ -18,6 +18,10 @@ async function agentExists(id: string): Promise<boolean> {
  * Unauthenticated because sending only mints a signed token: it runs nothing
  * and moves no money. Protocol errors are HTTP 200 with a JSON-RPC error.
  * `?agentId=` addresses one agent; that is the `url` its card publishes.
+ *
+ * The same URL also serves signed A2A v1.0 and v0.3 (`SendMessage`,
+ * `message/send`, ...), which authenticates every call and holds every message
+ * for its owner: lib/pomi/inbound.ts, docs/pomi-a2a.md.
  */
 export async function POST(request: Request) {
   // Abuse damping only; no trust decision depends on this in-memory counter.
@@ -36,6 +40,19 @@ export async function POST(request: Request) {
   } catch {
     return Response.json(rpcError(null, RPC.PARSE_ERROR, 'Parse error'), { headers: HEADERS })
   }
+  const authorization = request.headers.get('authorization')
+  const { handleSignedA2A, isSignedA2ARequest } = await import('@/lib/pomi/inbound')
+  if (isSignedA2ARequest(body, authorization)) {
+    const [{ absoluteUrl }, { defaultInboxSlug }] = await Promise.all([import('@/lib/origin'), import('@/lib/pomi/config')])
+    return handleSignedA2A({
+      text,
+      authorization,
+      a2aVersion: request.headers.get('a2a-version'),
+      targetUrl: absoluteUrl('/api/a2a'),
+      defaultSlug: defaultInboxSlug(),
+    })
+  }
+
   const response = await handleJsonRpc(body, {
     store: postgresTaskStore,
     agentId: new URL(request.url).searchParams.get('agentId'),
