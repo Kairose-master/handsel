@@ -1,3 +1,4 @@
+import { describeError } from '@/lib/db/describe-error'
 import { verifyDagIntegrity, type CallGraphEvent } from '@/lib/callgraph/dag'
 import { hyperedgeViolations, listHyperedgesByTask, type EscrowHyperedge } from '@/lib/callgraph/hypergraph'
 import { trustStorage } from '@/lib/trust/storage'
@@ -21,7 +22,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ tas
       listHyperedgesByTask(hyperedges, taskId),
     ])
   } catch (error) {
-    console.error('[callgraph] read failed', error)
+    console.error('[callgraph] read failed', describeError(error))
     return Response.json({ error: 'Call graph store unavailable' }, { status: 503, headers: HEADERS })
   }
   if (events.length === 0 && edges.length === 0) {

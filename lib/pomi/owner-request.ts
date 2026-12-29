@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
-import { StorageUnavailable } from './storage'
+import { describeError } from '@/lib/db/describe-error'
 
 export const noStore = { 'Cache-Control': 'no-store' }
 
@@ -35,13 +35,12 @@ export async function ownerBody(request: Request): Promise<Record<string, unknow
   return typeof body === 'object' && body !== null && !Array.isArray(body) ? (body as Record<string, unknown>) : null
 }
 
-/** 503 instead of a crash on a deployment with no storage. */
+/** 503 instead of a crash when there is no storage, or it does not answer. */
 export async function withStorage(respond: () => Promise<Response>): Promise<Response> {
   try {
     return await respond()
   } catch (error) {
-    if (!(error instanceof StorageUnavailable)) throw error
-    console.error('[pomi]', error.message)
+    console.error('[pomi] owner request failed:', describeError(error))
     return refuseOwner('storage_unavailable', 503)
   }
 }

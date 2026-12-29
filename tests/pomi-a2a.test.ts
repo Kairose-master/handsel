@@ -476,7 +476,8 @@ describe('owner approval', () => {
   it.each(['platform', 'x402', 'mcp', 'webhook', 'local'])('refuses to run on the %s runtime, but the owner can still answer', async (runtimeType) => {
     const id = await hold()
     mocks.agent = { ...mocks.agent, runtimeType }
-    expect((await act(id, { action: 'run', revision: 1 })).body.thread).toMatchObject({ state: 'held', runError: expect.stringContaining("'cloud'") })
+    expect(await act(id, { action: 'run', revision: 1 })).toMatchObject({ status: 501, body: { error: 'run_unavailable' } })
+    expect((await holds())[0]).toMatchObject({ state: 'held', draft: null })
     expect(modelCalls).toHaveLength(0)
     expect(mocks.runs).toHaveLength(0)
     expect((await act(id, { action: 'reply', revision: 1, text: 'From me' })).body.thread.turns.at(-1)).toMatchObject({ text: 'From me', human: true })

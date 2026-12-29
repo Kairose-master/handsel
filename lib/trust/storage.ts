@@ -3,9 +3,14 @@
  * on purpose: the Postgres driver and the Durable Object client load only when
  * chosen.
  *
- *   DATABASE_URL set          Postgres (Vercel, unchanged)
- *   else TRUST_STORE bound    SQLite Durable Object (Cloudflare api Worker)
+ *   TRUST_STORE bound         SQLite Durable Object (Cloudflare api and pages Workers)
+ *   else DATABASE_URL set     Postgres (Vercel, unchanged)
  *   else                      TrustStorageUnavailable; callers answer 503
+ *
+ * The binding wins on purpose. Mandates, revocations, spend and used nonces
+ * already live in that object and nothing copies them out, so an empty
+ * Postgres must not take over when DATABASE_URL is turned on for accounts. An
+ * object that fails is an error, never a reason to read the other store.
  *
  * There is deliberately no in-memory fallback: a revocation or a reserved
  * budget that vanishes with its isolate is worse than a refusal.
@@ -110,9 +115,11 @@ export class TrustStorageUnavailable extends Error {
 
 /** Resolve per request: a Durable Object stub belongs to the request that made it. */
 export async function trustStorage(): Promise<TrustStorage> {
-  if (process.env.DATABASE_URL?.trim()) return (await import('./postgres-store')).postgresTrustStorage
   const namespace = cloudflareBinding(TRUST_BINDING) as DurableTrustNamespace | undefined
-  if (typeof namespace?.idFromName !== 'function') throw new TrustStorageUnavailable()
-  // Preview and production are different Workers, so the same name is a different object.
-  return (await import('./durable-store')).durableTrustStorage(namespace.get(namespace.idFromName('trust')))
+  if (typeof namespace?.idFromName === 'function') {
+    // Preview and production are different Workers, so the same name is a different object.
+    return (await import('./durable-store')).durableTrustStorage(namespace.get(namespace.idFromName('trust')))
+  }
+  if (process.env.DATABASE_URL?.trim()) return (await import('./postgres-store')).postgresTrustStorage
+  throw new TrustStorageUnavailable()
 }

@@ -17,7 +17,22 @@ export const isEditing = (active: Pick<Element, 'matches'> | null, fields: Itera
 
 const editingNow = () => isEditing(document.activeElement, document.querySelectorAll<HTMLInputElement>(FIELDS))
 
-export function AutoRefresh() {
+/** Calls `refresh` on a timer, or without `polls` only when the tab is shown again. Returns the cleanup. */
+export function scheduleRefresh(polls: boolean, refresh: () => void, page: Pick<Document, 'addEventListener' | 'removeEventListener'> = document) {
+  if (polls) {
+    const timer = setInterval(refresh, EVERY_MS)
+    return () => clearInterval(timer)
+  }
+  page.addEventListener('visibilitychange', refresh)
+  return () => page.removeEventListener('visibilitychange', refresh)
+}
+
+/**
+ * `polls` is false where a refresh reads Postgres: a timer would keep a
+ * serverless database awake for as long as the tab is open. There the screen
+ * refreshes when the owner comes back to it, and with the button.
+ */
+export function AutoRefresh({ polls }: { polls: boolean }) {
   const router = useRouter()
   const [on, setOn] = useState(true)
   const [editing, setEditing] = useState(false)
@@ -34,11 +49,11 @@ export function AutoRefresh() {
       sending = false // also when the browser restores this page with Back
       check()
     }
-    const timer = setInterval(() => {
+    const stop = scheduleRefresh(polls, () => {
       check()
       if (!on || sending || document.hidden || !navigator.onLine || editingNow() || Date.now() - touchedAt < SETTLE_MS) return
       startTransition(() => router.refresh())
-    }, EVERY_MS)
+    })
 
     const listeners = [
       ['focusin', check],
@@ -54,16 +69,16 @@ export function AutoRefresh() {
     window.addEventListener('pageshow', shown)
     check() // the browser may have restored text
     return () => {
-      clearInterval(timer)
+      stop()
       for (const [type, listener] of listeners) document.removeEventListener(type, listener)
       window.removeEventListener('pageshow', shown)
     }
-  }, [on, router])
+  }, [on, polls, router])
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-4 py-2 text-sm">
       <p role="status" className="text-muted-foreground">
-        {!on ? '자동 새로고침 일시정지' : editing ? '자동 새로고침 일시정지 (입력 중)' : '자동 새로고침 켜짐'}
+        {!on ? '자동 새로고침 일시정지' : editing ? '자동 새로고침 일시정지 (입력 중)' : polls ? '자동 새로고침 켜짐' : '이 화면으로 돌아올 때 새로고침'}
       </p>
       <div className="flex gap-2">
         <Button type="button" variant="outline" className="h-11 px-4" onClick={() => setOn(!on)}>

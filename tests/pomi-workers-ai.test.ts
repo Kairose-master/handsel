@@ -183,15 +183,16 @@ describe('the daily limit', () => {
 })
 
 describe('which skill runs', () => {
-  it('is Postgres, then Workers AI, then the signed record, then none', async () => {
+  it('is Workers AI, then the signed record, then none, whatever tables the store has', async () => {
     const store = await pomiStore()
-    expect(chooseSkill({ ...store, hasAgents: true } as PomiStore)?.skill.id).toBe('agent-text-task')
-    expect(chooseSkill({ ...store, aiRuns: undefined })?.skill.id).toBe('record-request') // nowhere to count
-    expect(chooseSkill(store)?.skill.id).toBe('workers-ai-reply')
+    const skill = async (s: PomiStore = store) => (await chooseSkill(s, { agentId: SLUG, userId: OPERATOR_ID }))?.skill.id
+    expect(await skill({ ...store, hasAgents: true })).toBe('workers-ai-reply')
+    expect(await skill({ ...store, aiRuns: undefined })).toBe('record-request') // nowhere to count
+    expect(await skill()).toBe('workers-ai-reply')
     vi.stubEnv('POMI_WORKERS_AI_DAILY_CAP', '0')
-    expect(chooseSkill(store)?.skill.id).toBe('record-request')
+    expect(await skill()).toBe('record-request')
     vi.stubEnv('HANDSEL_RECEIPT_SIGNING_KEY', '')
-    expect(chooseSkill(store)).toBeNull()
+    expect(await skill()).toBeUndefined()
   })
 
   it('is what the card says', async () => {

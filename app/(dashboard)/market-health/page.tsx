@@ -1,3 +1,4 @@
+import { describeError } from '@/lib/db/describe-error'
 import { MarketMetricNote } from '@/components/market-metric-note'
 import { computeMarketHealth } from '@/lib/market-health'
 
@@ -21,7 +22,18 @@ function Stat({ label, value, sub }: { label: React.ReactNode; value: string; su
  * is designed not to need faith. English deliberately, like /start and /live.
  */
 export default async function MarketHealthPage() {
-  const h = await computeMarketHealth()
+  const h = await computeMarketHealth().catch((error) => {
+    console.error('[market-health] unavailable:', describeError(error))
+    return null
+  })
+  if (!h) {
+    return (
+      <main className="mx-auto max-w-4xl px-4 py-10">
+        <h1 className="text-2xl font-semibold tracking-tight">Market health</h1>
+        <p role="status" className="text-muted-foreground mt-1 text-sm">These numbers cannot be read right now. Try again in a moment.</p>
+      </main>
+    )
+  }
   const pct = (v: number | null) => (v === null ? '—' : `${v}%`)
   const statuses = Object.entries(h.jobs.byStatus).sort((a, b) => b[1] - a[1])
 

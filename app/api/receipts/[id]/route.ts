@@ -1,3 +1,4 @@
+import { describeError } from '@/lib/db/describe-error'
 import { verifyReceipt, type ReceiptStatus, type SignedReceipt } from '@/lib/trust/receipts'
 import { trustStorage, type ReceiptRow } from '@/lib/trust/storage'
 
@@ -14,7 +15,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   try {
     row = await (await trustStorage()).receipts.get(id)
   } catch (error) {
-    console.error('[receipts] read failed', error)
+    console.error('[receipts] read failed', describeError(error))
     return Response.json({ error: 'Receipt store unavailable' }, { status: 503, headers: HEADERS })
   }
   if (!row) return Response.json({ error: 'Receipt not found' }, { status: 404, headers: HEADERS })

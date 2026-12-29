@@ -3,6 +3,7 @@
  * this file can only store a message and report what the owner released.
  */
 import { randomBytes } from 'node:crypto'
+import { describeError } from '@/lib/db/describe-error'
 import { absoluteUrl } from '@/lib/origin'
 import { allowedOperators, defaultInboxSlug, POPPY_ENDPOINT_PATH, publicHttpsOrigin } from './config'
 import { agentOf, MAX_BODY_BYTES } from './inbound'
@@ -215,7 +216,7 @@ export async function handlePoppy(request: Request, route: PoppyRoute, overrides
   } catch (error) {
     let fault = error
     if (!(fault instanceof PoppyFault)) {
-      console.error('[pomi] Poppy request failed:', error)
+      console.error('[pomi] Poppy request failed:', describeError(error))
       fault = new PoppyFault(503, 'unavailable')
     }
     const { status, code } = fault as PoppyFault

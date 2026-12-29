@@ -7,13 +7,13 @@ export type Inbox = {
   agentId: string
   userId: string
   reachable: boolean
-  /** Set only where there is no `agent` table to read them from. */
+  /** Set only where the `agent` table is not in the same store. */
   agentName?: string
   description?: string | null
 }
 
 export interface PomiStore {
-  /** Whether the `agent` table is here too: it holds agent ownership and model keys. */
+  /** Whether the `agent` table is in this same store. It says nothing about any agent being able to answer: skill-choice.ts does. */
   readonly hasAgents: boolean
   /** Workers AI runs per UTC day. Absent with Postgres, where the agent's own model answers. */
   readonly aiRuns?: {

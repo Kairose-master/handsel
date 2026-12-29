@@ -1,5 +1,6 @@
 import { cookies } from 'next/headers'
 import { db } from '@/lib/db'
+import { describeError } from '@/lib/db/describe-error'
 import { session, user } from '@/lib/db/schema'
 import { eq } from 'drizzle-orm'
 
@@ -44,7 +45,7 @@ export async function getSession() {
       session: sess,
     }
   } catch (e) {
-    console.error('[v0] Failed to get session:', e)
+    console.error('[v0] Failed to get session:', describeError(e))
     return null
   }
 }

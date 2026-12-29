@@ -1,3 +1,5 @@
+import { describeError } from '@/lib/db/describe-error'
+
 export const dynamic = 'force-dynamic'
 
 /** GET /api/a2a/agents/:slug/card.json: signed card of an opted-in agent. */
@@ -7,7 +9,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ slu
   try {
     card = await inboxCard((await params).slug)
   } catch (error) {
-    console.error('[pomi] inbox card unavailable:', error)
+    console.error('[pomi] inbox card unavailable:', describeError(error))
     return Response.json({ error: 'unavailable' }, { status: 503, headers: { 'Cache-Control': 'no-store' } })
   }
   return card

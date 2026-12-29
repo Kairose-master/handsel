@@ -1,3 +1,4 @@
+import { describeError } from '@/lib/db/describe-error'
 import type { Notice } from '@/lib/pomi/operator-session'
 
 /**
@@ -12,10 +13,9 @@ export async function POST(request: Request) {
   const { backToScreen, operatorForm } = await import('@/lib/pomi/operator-session')
   const form = await operatorForm(request)
   if (form instanceof Response) return form
-  const [{ ownerAct, setInboxReachable }, { OPERATOR_ID }, { StorageUnavailable }] = await Promise.all([
+  const [{ ownerAct, setInboxReachable }, { OPERATOR_ID }] = await Promise.all([
     import('@/lib/pomi/owner'),
     import('@/lib/pomi/owner-request'),
-    import('@/lib/pomi/storage'),
   ])
 
   async function decide(form: URLSearchParams): Promise<Notice> {
@@ -51,7 +51,7 @@ export async function POST(request: Request) {
   try {
     return backToScreen(await decide(form))
   } catch (error) {
-    console.error('[pomi] approval action failed:', error instanceof StorageUnavailable ? error.message : error)
+    console.error('[pomi] approval action failed:', describeError(error))
     return backToScreen('unavailable')
   }
 }

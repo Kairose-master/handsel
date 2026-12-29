@@ -17,10 +17,10 @@ service binding으로 세 OpenNext Worker에 요청을 나눈다. 무료 플랜 
 
 ## Trust 저장소
 
-`/api/mandates`, `/api/callgraph`, `/api/receipts/[id]`는 `DATABASE_URL`이 있으면 Postgres를, 없으면 api Worker의
-SQLite Durable Object(`TRUST_STORE` → `TrustStoreDO`)를 쓴다. 둘 다 없으면 503이다. preview와 production은 서로 다른
+`/api/mandates`, `/api/callgraph`, `/api/receipts/[id]`는 `TRUST_STORE`가 바인딩되어 있으면 `DATABASE_URL`과 관계없이
+api Worker의 SQLite Durable Object(`TrustStoreDO`)를 쓴다. 바인딩이 없으면 Postgres를 쓰고, 둘 다 없으면 503이다. preview와 production은 서로 다른
 Worker라 객체를 공유하지 않는다. mandate를 등록하려면 `TRUST_PRINCIPAL_KEYS`가 api Worker에 있어야 한다.
-두 저장소 사이에 데이터가 옮겨지지는 않는다.
+두 저장소 사이에 데이터가 옮겨지지는 않으므로 바인딩을 지우면 안 된다. Pomi의 `POMI_STORE`도 같다.
 
 pages Worker도 같은 `TRUST_STORE`를 `script_name`으로 바인딩해 `/api/mcp`가 api Worker와 같은 객체를 본다. 클래스와
 migration은 api Worker에만 있으므로 api를 pages보다 먼저 배포한다. pages에는 Workers AI(`AI`)도 바인딩되어 있다.

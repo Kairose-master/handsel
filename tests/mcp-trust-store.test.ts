@@ -151,7 +151,17 @@ describe('the gate on the Durable Object', () => {
 })
 
 describe('choosing the store', () => {
-  it('keeps postgresTrustStore when DATABASE_URL is set, even with the binding', async () => {
+  it('still knows a registered and a revoked mandate when DATABASE_URL is turned on', async () => {
+    const mandate = await register()
+    vi.stubEnv('DATABASE_URL', 'postgres://example')
+    expect(await call({ envelope: envelopeOf(), mandate })).toMatchObject({ ran: 1 })
+    await revoke()
+    expect(await call({ envelope: envelopeOf(), mandate })).toMatchObject({ ran: 0, refused: 'revoked' })
+    expect(mocks.postgres).toBe(0)
+  })
+
+  it('keeps postgresTrustStore when DATABASE_URL is set and there is no binding', async () => {
+    bindCloudflare({})
     vi.stubEnv('DATABASE_URL', 'postgres://example')
     expect((await trustStorage()).gate).toBe(postgresTrustStore)
     expect(await call({ envelope: envelopeOf(), mandate: mandateOf() })).toMatchObject({ ran: 0, refused: 'mandate_unknown' })
