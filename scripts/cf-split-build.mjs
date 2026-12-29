@@ -3,7 +3,7 @@
 // behind a thin router (cloudflare/router.mjs), because one Worker holding
 // everything exceeds the startup CPU limit (error 10021).
 //
-//   pages  every non-admin page + the core API routes
+//   pages  every non-admin page + the core API routes, less the manifest's apiPrefixes
 //   api    the remaining API routes (the root page only satisfies next build)
 //
 // Each group is built by cf-core-build.mjs's stash/build/restore runner and
@@ -25,7 +25,7 @@ const DIST = path.join(ROOT, 'cloudflare/.dist')
 
 /** @typedef {'pages' | 'api'} Group */
 /** @typedef {{ path: string, pattern: string, group: Group }} Route */
-/** @typedef {{ excludePrefixes: string[], excludePricedRoutes: string[] }} SplitManifest */
+/** @typedef {{ apiPrefixes: string[], excludePrefixes: string[], excludePricedRoutes: string[] }} SplitManifest */
 
 /** @type {readonly Group[]} */
 export const GROUPS = ['pages', 'api']
@@ -58,6 +58,7 @@ export function groupOf(rel, split = loadSplitManifest(), core = loadManifest())
   if (split.excludePricedRoutes.includes(rel)) return null
   if (split.excludePrefixes.some((prefix) => rel.startsWith(`${prefix}/`))) return null
   if (/(^|\/)page\.[^/]+$/.test(rel)) return 'pages'
+  if (split.apiPrefixes.some((prefix) => rel.startsWith(`${prefix}/`))) return 'api'
   return shouldKeepRoute(rel, core) ? 'pages' : 'api'
 }
 

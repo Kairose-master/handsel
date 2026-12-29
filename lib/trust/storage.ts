@@ -1,0 +1,89 @@
+/**
+ * Where this deployment keeps mandates, receipts and call graphs. Import-light
+ * on purpose: the Postgres driver and the Durable Object client load only when
+ * chosen.
+ *
+ *   DATABASE_URL set          Postgres (Vercel, unchanged)
+ *   else TRUST_STORE bound    SQLite Durable Object (Cloudflare api Worker)
+ *   else                      TrustStorageUnavailable; callers answer 503
+ *
+ * There is deliberately no in-memory fallback: a revocation or a reserved
+ * budget that vanishes with its isolate is worse than a refusal.
+ */
+import type { CallGraphStore } from '@/lib/callgraph/dag'
+import type { HyperedgeStore } from '@/lib/callgraph/hypergraph'
+import type { consentMandate, signedReceipt } from '@/lib/db/schema-trust'
+import { cloudflareBinding } from '@/lib/pomi/storage'
+import type { DurableTrustNamespace } from './durable-store'
+
+export const TRUST_BINDING = 'TRUST_STORE'
+
+export type MandateRow = typeof consentMandate.$inferSelect
+/** What a registration supplies. The store sets the rest. */
+export type NewMandate = Omit<MandateRow, 'spentTodayMicroUsdc' | 'currency' | 'revokedAt' | 'createdAt'>
+export type ReceiptRow = typeof signedReceipt.$inferSelect
+export type Refusal = { status: number; code: string; reason: string }
+
+export interface MandateFilter {
+  issuerId?: string
+  subjectId?: string
+  parentMandateId?: string
+  mandateType?: 'intent' | 'cart'
+}
+
+/** A mandate, then each ancestor up to the root. */
+export interface MandateChain {
+  chain: MandateRow[]
+  /** False if a link is missing or the chain is longer than asked for. */
+  complete: boolean
+}
+
+/**
+ * Judges a registration from its parent chain (null if incomplete) and what
+ * each member has spent today. May run more than once, so it must not have
+ * side effects.
+ */
+export type Decide = (
+  chain: MandateRow[] | null,
+  spentToday: (mandate: MandateRow) => Promise<number>,
+) => Promise<NewMandate | Refusal>
+
+export interface MandateStore {
+  /** Newest first. */
+  list(filter: MandateFilter, limit: number): Promise<MandateRow[]>
+  chain(id: string, max: number): Promise<MandateChain>
+  /** Insert-if-absent. Null when the id is taken. */
+  insert(mandate: NewMandate): Promise<MandateRow | null>
+  /** Decide and insert as one step: nothing `decide` was shown can have changed by the time the row is written. */
+  insertUnder(parentId: string, max: number, decide: Decide): Promise<MandateRow | Refusal | null>
+  /** Null when absent or already revoked. */
+  revoke(id: string): Promise<MandateRow | null>
+}
+
+export interface ReceiptStore {
+  get(id: string): Promise<ReceiptRow | null>
+  /** Insert-if-absent. False when the receipt id or the nonce is taken. */
+  insert(receipt: Omit<ReceiptRow, 'createdAt'>): Promise<boolean>
+}
+
+export interface TrustStorage {
+  mandates: MandateStore
+  receipts: ReceiptStore
+  callGraph: CallGraphStore
+  hyperedges: HyperedgeStore
+}
+
+export class TrustStorageUnavailable extends Error {
+  constructor() {
+    super(`Trust storage needs DATABASE_URL or the ${TRUST_BINDING} Durable Object binding`)
+  }
+}
+
+/** Resolve per request: a Durable Object stub belongs to the request that made it. */
+export async function trustStorage(): Promise<TrustStorage> {
+  if (process.env.DATABASE_URL?.trim()) return (await import('./postgres-store')).postgresTrustStorage
+  const namespace = cloudflareBinding(TRUST_BINDING) as DurableTrustNamespace | undefined
+  if (typeof namespace?.idFromName !== 'function') throw new TrustStorageUnavailable()
+  // Preview and production are different Workers, so the same name is a different object.
+  return (await import('./durable-store')).durableTrustStorage(namespace.get(namespace.idFromName('trust')))
+}

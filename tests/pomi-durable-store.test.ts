@@ -19,12 +19,12 @@ import { POST as sendRoute } from '@/app/api/a2a/agents/[slug]/route'
 import { POST as holdRoute } from '@/app/api/a2a/holds/[id]/route'
 import { GET as holdsRoute } from '@/app/api/a2a/holds/route'
 import { POST as inboxRoute } from '@/app/api/a2a/inbox/route'
-import { pomiStoreObject, type SqlStorage } from '@/lib/pomi/durable-object'
-import { durablePomiStore, type DurablePomiNamespace, type DurablePomiStub } from '@/lib/pomi/durable-store'
+import { durablePomiStore, type DurablePomiNamespace } from '@/lib/pomi/durable-store'
 import { durableReplayGuard } from '@/lib/pomi/replay'
 import { appendUserTurn, approveReply, openThread, reject } from '@/lib/pomi/thread'
 import { buildJwksDocument, createPomiInboundClient, mintInboundRequestToken, signAgentCard } from '@/lib/pomi/vendor/inbound'
 import { generateEs256KeyPair } from '@/lib/pomi/vendor/jws'
+import { durableNamespace as namespace } from './helpers/pomi-durable'
 
 const ORIGIN = 'https://handsel.example'
 const CARD_URL = 'https://caller.example/card.json'
@@ -34,22 +34,6 @@ const globals = globalThis as unknown as Record<symbol, unknown>
 const CONTEXT = Symbol.for('__cloudflare-context__')
 const caller = generateEs256KeyPair()
 
-const StoreObject = pomiStoreObject(class {
-  constructor(..._: unknown[]) {}
-})
-
-/** A namespace whose stubs copy values and answer later, as RPC does. */
-function namespace(database = new DatabaseSync(':memory:')): DurablePomiNamespace {
-  const sql: SqlStorage = {
-    exec(text, ...bindings) {
-      const rows = database.prepare(text).all(...bindings).map((r) => ({ ...r })) // runs now, as Cloudflare's does
-      return { toArray: () => rows }
-    },
-  }
-  const object = new StoreObject({ storage: { sql } }, {}) as unknown as Record<string, (...args: unknown[]) => unknown>
-  const stub = new Proxy({}, { get: (_, method: string) => async (...args: unknown[]) => structuredClone(object[method](...structuredClone(args))) })
-  return { idFromName: (name) => name, get: () => stub as DurablePomiStub }
-}
 const bind = (env: Record<string, unknown>) => void (globals[CONTEXT] = { env })
 const stubOf = (ns: DurablePomiNamespace) => ns.get(ns.idFromName('pomi'))
 
@@ -59,6 +43,7 @@ beforeEach(() => {
   vi.stubEnv('DATABASE_URL', '')
   vi.stubEnv('PUBLIC_ORIGIN', ORIGIN)
   vi.stubEnv('POMI_OWNER_TOKEN', TOKEN)
+  vi.stubEnv('HANDSEL_RECEIPT_SIGNING_KEY', '')
   vi.stubEnv('POMI_ERC8004_REGISTRY', '')
   vi.stubEnv('POMI_ERC8004_RPC_URL', '')
   vi.stubEnv('POMI_INBOX_SLUG', SLUG)

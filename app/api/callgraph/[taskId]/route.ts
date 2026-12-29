@@ -1,7 +1,8 @@
-import { postgresCallGraphStore, verifyDagIntegrity, type CallGraphEvent } from '@/lib/callgraph/dag'
-import { hyperedgeViolations, listHyperedgesByTask, postgresHyperedgeStore, type EscrowHyperedge } from '@/lib/callgraph/hypergraph'
+import { verifyDagIntegrity, type CallGraphEvent } from '@/lib/callgraph/dag'
+import { hyperedgeViolations, listHyperedgesByTask, type EscrowHyperedge } from '@/lib/callgraph/hypergraph'
+import { trustStorage } from '@/lib/trust/storage'
 
-const HEADERS = { 'Cache-Control': 'no-store' }
+const HEADERS = { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' }
 
 /**
  * GET /api/callgraph/:taskId — the task's events, whether they hold together,
@@ -14,9 +15,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ tas
   let events: CallGraphEvent[]
   let edges: EscrowHyperedge[]
   try {
+    const { callGraph, hyperedges } = await trustStorage()
     ;[events, edges] = await Promise.all([
-      postgresCallGraphStore.listByTask(taskId),
-      listHyperedgesByTask(postgresHyperedgeStore, taskId),
+      callGraph.listByTask(taskId),
+      listHyperedgesByTask(hyperedges, taskId),
     ])
   } catch (error) {
     console.error('[callgraph] read failed', error)

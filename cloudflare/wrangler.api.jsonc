@@ -3,9 +3,13 @@
   // The API routes the pages Worker does not hold. Reached only through the router's
   // service binding, so it has no public URL. Top level = preview.
   "name": "handsel-preview-api",
-  "main": ".dist/api/worker.js",
+  "main": "api-worker.mjs",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  // Mandates, receipts and call graphs: lib/trust/storage.ts. Each Worker has
+  // its own objects, so preview and production share nothing.
+  "durable_objects": { "bindings": [{ "name": "TRUST_STORE", "class_name": "TrustStoreDO" }] },
+  "migrations": [{ "tag": "trust-store-v1", "new_sqlite_classes": ["TrustStoreDO"] }],
   "workers_dev": false,
   "preview_urls": false,
   "keep_vars": true,
@@ -13,6 +17,10 @@
   "upload_source_maps": false,
   "minify": true,
   "env": {
-    "production": { "name": "handsel-api" }
+    // Wrangler inherits migrations but not durable_objects.
+    "production": {
+      "name": "handsel-api",
+      "durable_objects": { "bindings": [{ "name": "TRUST_STORE", "class_name": "TrustStoreDO" }] }
+    }
   }
 }

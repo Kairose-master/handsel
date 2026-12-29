@@ -11,6 +11,8 @@
  * response is link one. If any of these change shape, the connector's
  * "Authenticate" button stops knowing where to go.
  */
+import { realpathSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
 import { unauthorizedMcp, requestOrigin, isAllowedRedirectUri } from '@/lib/oauth'
 import { GET as protectedResource } from '@/app/api/oauth/protected-resource/route'
@@ -19,6 +21,18 @@ import { GET as serverMetadata } from '@/app/api/oauth/metadata/route'
 const ORIGIN = 'https://handsel-main.vercel.app'
 const req = (path: string) =>
   new Request(`${ORIGIN}${path}`, { headers: { host: 'handsel-main.vercel.app', 'x-forwarded-proto': 'https' } })
+
+type FetchFn = (url: string | URL, init?: RequestInit) => Promise<Response>
+type DiscoverServer = (
+  authorizationServerUrl: string,
+  options: { fetchFn: FetchFn },
+) => Promise<Record<string, unknown> | undefined>
+
+// The official MCP SDK client is only a transitive dependency (via shadcn), so
+// pnpm does not expose it by bare name here; resolve it from shadcn's location.
+const { discoverAuthorizationServerMetadata } = createRequire(
+  realpathSync(new URL('../node_modules/shadcn/package.json', import.meta.url)),
+)('@modelcontextprotocol/sdk/client/auth.js') as { discoverAuthorizationServerMetadata: DiscoverServer }
 
 describe('MCP OAuth discovery chain', () => {
   it('401 carries the RFC 9728 resource_metadata pointer (link one)', async () => {
@@ -47,6 +61,31 @@ describe('MCP OAuth discovery chain', () => {
     expect(body.response_types_supported).toEqual(['code'])
     // Public clients: Claude registers without a secret and proves possession with PKCE.
     expect(body.token_endpoint_auth_methods_supported).toEqual(['none'])
+  })
+
+  it('passes the official MCP SDK discovery client and lists this origin in protected_resources', async () => {
+    const requested: string[] = []
+    const metadata = await discoverAuthorizationServerMetadata(ORIGIN, {
+      fetchFn: async (url) => {
+        const { href, pathname } = new URL(url)
+        requested.push(href)
+        return serverMetadata(req(pathname))
+      },
+    })
+    expect(requested).toEqual([`${ORIGIN}/.well-known/oauth-authorization-server`])
+    // The SDK schema lets unknown fields through and does not compare the
+    // issuer, so both values are asserted here.
+    expect(metadata?.issuer).toBe(ORIGIN)
+    expect(metadata?.protected_resources).toEqual([ORIGIN])
+  })
+
+  it('the SDK discovery client rejects a document missing a required endpoint', async () => {
+    const { token_endpoint: _omitted, ...broken } = await (
+      await serverMetadata(req('/.well-known/oauth-authorization-server'))
+    ).json()
+    await expect(
+      discoverAuthorizationServerMetadata(ORIGIN, { fetchFn: async () => Response.json(broken) }),
+    ).rejects.toThrow(/token_endpoint/)
   })
 
   it('the pointer in link one resolves to the same origin the metadata is issued for', () => {

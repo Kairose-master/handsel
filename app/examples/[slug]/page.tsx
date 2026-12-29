@@ -5,6 +5,9 @@ import { listScenarios, getScenario } from '@/lib/scenarios'
 import { Markdown } from '../markdown'
 
 export const dynamic = 'force-static'
+// An unknown slug must be a 404 without running this file: it reads docs/ from
+// disk, which does not exist on Cloudflare.
+export const dynamicParams = false
 
 const REPO = 'https://github.com/Kairose-master/handsel'
 
@@ -43,7 +46,7 @@ export default async function ScenarioPage({ params }: { params: Promise<{ slug:
         <h1 className="mt-2 text-3xl font-bold tracking-tight md:text-4xl">{scenario.title}</h1>
 
         <div className="mt-8">
-          <Markdown>{scenario.body}</Markdown>
+          <Markdown from={`docs/test-scenarios/${scenario.slug}.md`}>{scenario.body}</Markdown>
         </div>
 
         <div className="mt-12 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-6">

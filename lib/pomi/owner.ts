@@ -5,10 +5,11 @@
  */
 import { randomBytes } from 'node:crypto'
 import { OPERATOR_ID } from './owner-request'
+import { RECORD_SKILL, receiptSigningKey, runRecordSkill } from './record-skill'
 import { EXECUTED_SKILL, runAgentTextTask } from './skill'
 import { pomiStore } from './storage'
 import type { Inbox, PomiStore } from './store-types'
-import { acceptText, approveReply, approveRun, finishRun, reject, visibleText, type Refusal, type Thread } from './thread'
+import { acceptText, approveReply, approveRun, finishRun, reject, visibleText, type Refusal, type RunOutcome, type Thread } from './thread'
 
 export type OwnerDeps = { store: PomiStore; runSkill: typeof runAgentTextTask; now: () => number }
 
@@ -31,16 +32,20 @@ export async function ownerAct(userId: string, threadId: string, input: OwnerAct
 
   if (input.action === 'run') {
     if (revision === undefined) return { ok: false, code: 'invalid_request' }
-    // Without the agent's row and model key nothing can run. The thread stays
-    // as it is, so the owner can still answer this same revision.
-    if (!store.hasAgents) return { ok: false, code: 'run_unavailable' }
+    // Without the agent's row and model key only `record-request` can run, and
+    // without a signing key nothing can. The thread then stays as it is, so the
+    // owner can still answer this same revision.
+    const signingKey = store.hasAgents ? null : receiptSigningKey()
+    if (!store.hasAgents && !signingKey) return { ok: false, code: 'run_unavailable' }
     const taskId = `task-${randomBytes(8).toString('hex')}`
     const approved = await store.update(threadId, (t) => approveRun(t, { revision, taskId }, deps.now()))
     if (!approved) return { ok: false, code: 'not_found' }
     if (!approved.ok) return approved
-    let outcome: { output: string } | { error: string }
+    let outcome: RunOutcome
     try {
-      outcome = { output: visibleText(await deps.runSkill(approved.thread, taskId)) }
+      outcome = signingKey
+        ? runRecordSkill(approved.thread, taskId, signingKey, deps.now())
+        : { output: visibleText(await deps.runSkill(approved.thread, taskId)) }
     } catch (error) {
       outcome = { error: error instanceof Error ? error.message : String(error) }
     }
@@ -73,7 +78,7 @@ export async function ownerAct(userId: string, threadId: string, input: OwnerAct
 export async function ownerOverview(userId: string) {
   const store = await pomiStore()
   const [inboxes, threads] = await Promise.all([store.inboxesOf(userId), store.listFor(userId)])
-  return { inboxes, threads, skill: store.hasAgents ? EXECUTED_SKILL : null }
+  return { inboxes, threads, skill: store.hasAgents ? EXECUTED_SKILL : receiptSigningKey() ? RECORD_SKILL : null }
 }
 
 const SLUG = /^[a-z0-9][a-z0-9_-]{2,63}$/

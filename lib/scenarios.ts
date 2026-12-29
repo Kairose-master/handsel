@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { SCENARIO_SOURCES } from './scenario-sources'
 
 /**
  * Reads the copy-paste walkthroughs in docs/test-scenarios/*.md so the public
@@ -32,7 +33,7 @@ const ORDER: { slug: string; minutes: number }[] = [
   { slug: 'labor-market-dispute', minutes: 8 },
 ]
 
-function parse(slug: string, raw: string): Omit<Scenario, 'minutes'> {
+export function parseMarkdown(slug: string, raw: string): Omit<Scenario, 'minutes'> {
   const lines = raw.split('\n')
   const h1 = lines.findIndex((l) => l.startsWith('# '))
   const title = h1 >= 0 ? lines[h1].replace(/^#\s+/, '').trim() : slug
@@ -57,12 +58,22 @@ function parse(slug: string, raw: string): Omit<Scenario, 'minutes'> {
   return { slug, title, summary, body: raw }
 }
 
+function scenarioSources(): [string, string][] {
+  try {
+    const files = readdirSync(DIR).filter((f) => f.endsWith('.md'))
+    if (files.length > 0) {
+      return files.map((f) => [f.replace(/\.md$/, ''), readFileSync(join(DIR, f), 'utf8')])
+    }
+  } catch {
+    // Cloudflare Workers have no docs/ directory at request time.
+  }
+  return Object.entries(SCENARIO_SOURCES)
+}
+
 export function listScenarios(): Scenario[] {
-  const files = readdirSync(DIR).filter((f) => f.endsWith('.md'))
   const bySlug = new Map<string, Scenario>()
-  for (const f of files) {
-    const slug = f.replace(/\.md$/, '')
-    const parsed = parse(slug, readFileSync(join(DIR, f), 'utf8'))
+  for (const [slug, raw] of scenarioSources()) {
+    const parsed = parseMarkdown(slug, raw)
     const minutes = ORDER.find((o) => o.slug === slug)?.minutes ?? 8
     bySlug.set(slug, { ...parsed, minutes })
   }

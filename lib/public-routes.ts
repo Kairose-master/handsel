@@ -21,6 +21,7 @@ export const PUBLIC_ROUTE_PREFIXES = [
   'connect',
   'directory',
   'disputes',
+  'docs', // the docs the examples link to (lib/doc-links.ts)
   'examples',
   'extension-privacy',
   'explore',

@@ -1,5 +1,6 @@
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { resolveDocLink } from '@/lib/doc-links'
 
 /**
  * Renders a scenario's markdown with the site's design tokens. Server
@@ -7,8 +8,10 @@ import remarkGfm from 'remark-gfm'
  * so nothing ships to the client. Building React elements (never innerHTML)
  * means literal `<TOKEN>` / `<details>` in the docs render as plain text, not
  * markup — safe by construction.
+ *
+ * `from` is the file's path in the repo: its relative links are relative to that.
  */
-export function Markdown({ children }: { children: string }) {
+export function Markdown({ children, from }: { children: string; from: string }) {
   return (
     <div className="space-y-4 text-sm leading-relaxed text-foreground/90">
       <ReactMarkdown
@@ -18,7 +21,11 @@ export function Markdown({ children }: { children: string }) {
           h2: (p) => <h2 className="mt-8 border-b border-border pb-1.5 text-lg font-bold text-foreground" {...p} />,
           h3: (p) => <h3 className="mt-6 text-base font-semibold text-foreground" {...p} />,
           p: (p) => <p className="text-muted-foreground" {...p} />,
-          a: (p) => <a className="font-medium text-primary underline decoration-primary/40 underline-offset-2 hover:decoration-primary" target="_blank" rel="noreferrer" {...p} />,
+          a: ({ href = '', ...p }) => {
+            const to = resolveDocLink(href, from)
+            const newTab = /^https?:/i.test(to) ? { target: '_blank', rel: 'noreferrer' } : {}
+            return <a className="font-medium text-primary underline decoration-primary/40 underline-offset-2 hover:decoration-primary" {...p} {...newTab} href={to} />
+          },
           strong: (p) => <strong className="font-semibold text-foreground" {...p} />,
           ul: (p) => <ul className="ml-1 space-y-1.5 [&>li]:relative [&>li]:pl-5 [&>li]:before:absolute [&>li]:before:left-1 [&>li]:before:text-primary [&>li]:before:content-['•']" {...p} />,
           ol: (p) => <ol className="ml-5 list-decimal space-y-1.5 marker:text-muted-foreground" {...p} />,

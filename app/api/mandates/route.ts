@@ -1,6 +1,3 @@
-import { and, desc, eq, sql } from 'drizzle-orm'
-import { db } from '@/lib/db'
-import { consentMandate } from '@/lib/db/schema-trust'
 import { clientIp, rateLimited } from '@/lib/rate-limit'
 import { canonicalJson, isKeyIn, isNonEmptyString, isRecord } from '@/lib/trust/envelope'
 import {
@@ -11,18 +8,16 @@ import {
   type IntentMandate,
   type MandateFailure,
 } from '@/lib/trust/mandates'
+import { trustStorage, type MandateFilter, type MandateRow as Row, type NewMandate, type Refusal } from '@/lib/trust/storage'
 
 const MAX_BODY_BYTES = 64 * 1024
 const MAX_CHAIN = 8
 const MAX_DATE_MS = 8.64e15
-const HEADERS = { 'Cache-Control': 'no-store' }
-
-type Row = typeof consentMandate.$inferSelect
-type NewRow = typeof consentMandate.$inferInsert
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
-type Refusal = { status: number; code: string; reason: string }
+const HEADERS = { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' }
 
 const refusal = (status: number, code: string, reason: string): Refusal => ({ status, code, reason })
+// The primary key makes registration one-time: a replayed mandate conflicts.
+const DUPLICATE = refusal(409, 'duplicate', 'This mandateId is already registered')
 const respond = (r: Refusal) => Response.json({ error: r.reason, code: r.code }, { status: r.status, headers: HEADERS })
 
 const STATUS: Partial<Record<MandateFailure, number>> = {
@@ -32,7 +27,7 @@ const STATUS: Partial<Record<MandateFailure, number>> = {
   revocation_unknown: 503,
 }
 
-/** The stored counter is left out: it is not the day's spend (see spentToday). */
+/** The stored counter is left out: it is not the day's spend (see lib/trust/postgres-store.ts). */
 function view({ spentTodayMicroUsdc: _counter, ...row }: Row) {
   return row
 }
@@ -48,13 +43,14 @@ export async function GET(request: Request) {
   const limit = Number(q.get('limit') ?? 50)
   if (type !== null && type !== 'intent' && type !== 'cart') return respond(refusal(400, 'malformed', 'type must be intent or cart'))
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) return respond(refusal(400, 'malformed', 'limit must be 1 to 100'))
-  const filters = (['issuerId', 'subjectId', 'parentMandateId'] as const).flatMap((k) => {
-    const value = q.get(k)
-    return value === null ? [] : [eq(consentMandate[k], value)]
-  })
-  if (type) filters.push(eq(consentMandate.mandateType, type))
+  const filter: MandateFilter = {
+    issuerId: q.get('issuerId') ?? undefined,
+    subjectId: q.get('subjectId') ?? undefined,
+    parentMandateId: q.get('parentMandateId') ?? undefined,
+    mandateType: type ?? undefined,
+  }
   try {
-    const rows = await db.select().from(consentMandate).where(and(...filters)).orderBy(desc(consentMandate.createdAt)).limit(limit)
+    const rows = await (await trustStorage()).mandates.list(filter, limit)
     return Response.json({ mandates: rows.map(view) }, { headers: HEADERS })
   } catch (error) {
     console.error('[mandates] list failed', error)
@@ -73,7 +69,7 @@ export async function GET(request: Request) {
  * of principalId to a PEM or array of PEMs. Unset, nobody can register one.
  *
  * Registering a cart RESERVES its total against the daily cap of every
- * mandate above it, for the current UTC day, in the same transaction.
+ * mandate above it, for the current UTC day, atomically.
  */
 export async function POST(request: Request) {
   // Abuse damping only; no trust decision depends on this in-memory counter.
@@ -131,15 +127,15 @@ async function registerRoot(mandate: IntentMandate): Promise<Row | Refusal> {
     { trustedPublicKeys: principalKeys(mandate.principalId), isRevoked: () => false },
   )
   if (!check.valid) return refusal(STATUS[check.code] ?? 422, check.code, check.reason)
-  return insert(db, intentRow(mandate))
+  return (await (await trustStorage()).mandates.insert(intentRow(mandate))) ?? DUPLICATE
 }
 
-function registerUnder(mandate: IntentMandate | CartMandate, parent: IntentMandate): Promise<Row | Refusal> {
-  return db.transaction(async (tx) => {
-    // Locked from the parent up to the root, until commit: concurrent carts
-    // cannot both see the same remaining budget, nor race a revocation.
-    const chain = await lockChain(tx, parent.mandateId)
-    if (!chain) return refusal(422, 'wrong_parent', 'Parent mandate is not registered, or its chain is broken')
+async function registerUnder(mandate: IntentMandate | CartMandate, parent: IntentMandate): Promise<Row | Refusal> {
+  const unregistered = refusal(422, 'wrong_parent', 'Parent mandate is not registered, or its chain is broken')
+  if (!isNonEmptyString(parent.mandateId)) return unregistered
+  const { mandates } = await trustStorage()
+  const outcome = await mandates.insertUnder(parent.mandateId, MAX_CHAIN, async (chain, spentToday): Promise<NewMandate | Refusal> => {
+    if (!chain) return unregistered
     const root = chain[chain.length - 1]
     if (chain.some((m) => m.mandateType !== 'intent')) return refusal(422, 'wrong_parent', 'Parent must be an intent mandate')
     if (chain.some((m) => m.revokedAt)) return refusal(422, 'revoked', 'A mandate above this one has been revoked')
@@ -159,21 +155,21 @@ function registerUnder(mandate: IntentMandate | CartMandate, parent: IntentManda
         return refusal(403, 'untrusted_signer', 'principalId is not the party whose key signed')
       }
       if (chain.length >= MAX_CHAIN) return refusal(422, 'wrong_parent', `Delegation is limited to ${MAX_CHAIN} levels`)
-      return insert(tx, intentRow(mandate))
+      return intentRow(mandate)
     }
 
-    const check = await verifyCartMandate(mandate, parent, await spentToday(tx, chain[0]), ctx)
+    const check = await verifyCartMandate(mandate, parent, await spentToday(chain[0]), ctx)
     if (!check.valid) return refusal(STATUS[check.code] ?? 422, check.code, check.reason)
     if (!isRegistered(parent, chain[0])) return refusal(422, 'wrong_parent', 'parentMandate differs from the registered one')
     // Siblings share the caps above them.
     for (const ancestor of chain.slice(1)) {
       if (mandate.totalMicroUsdc > ancestor.maxPerTxMicroUsdc) return refusal(422, 'over_per_tx_limit', 'Amount exceeds an ancestor’s maxPerTxMicroUsdc')
       // Negated so that a NaN total refuses too.
-      if (!(mandate.totalMicroUsdc <= ancestor.maxDailyMicroUsdc - (await spentToday(tx, ancestor)))) {
+      if (!(mandate.totalMicroUsdc <= ancestor.maxDailyMicroUsdc - (await spentToday(ancestor)))) {
         return refusal(422, 'over_daily_limit', 'Amount would exceed an ancestor’s maxDailyMicroUsdc')
       }
     }
-    return insert(tx, {
+    return {
       id: mandate.mandateId,
       mandateType: 'cart',
       issuerId: signersOf(parent, mandate.publicKey)[0],
@@ -186,41 +182,9 @@ function registerUnder(mandate: IntentMandate | CartMandate, parent: IntentManda
       publicKey: mandate.publicKey,
       issuedAt: new Date(mandate.issuedAt),
       expiresAt: new Date(mandate.expiresAt),
-    })
+    }
   })
-}
-
-/** Nearest first, root last. Null if a link is missing or the chain too long. */
-async function lockChain(tx: Tx, id: unknown): Promise<Row[] | null> {
-  const chain: Row[] = []
-  for (let next = id; next !== null; ) {
-    if (!isNonEmptyString(next) || chain.length >= MAX_CHAIN) return null
-    const [row] = await tx.select().from(consentMandate).where(eq(consentMandate.id, next)).for('update')
-    if (!row) return null
-    chain.push(row)
-    next = row.parentMandateId
-  }
-  return chain.length > 0 ? chain : null
-}
-
-/**
- * Carts registered today (UTC) anywhere under this mandate, plus the row's own
- * counter. That counter carries no date and nothing here writes it; adding it
- * means a writer that does use it can only reduce the budget. A revoked cart
- * still counts, since it may already have been paid.
- */
-async function spentToday(tx: Tx, mandate: Row): Promise<number> {
-  const { rows } = await tx.execute<{ total: string }>(sql`
-    WITH RECURSIVE tree AS (
-      SELECT id FROM consent_mandates WHERE id = ${mandate.id}
-      UNION
-      SELECT c.id FROM consent_mandates c JOIN tree t ON c.parent_mandate_id = t.id
-    )
-    SELECT COALESCE(SUM(m.max_per_tx_micro_usdc), 0)::text AS total
-    FROM consent_mandates m JOIN tree USING (id)
-    WHERE m.mandate_type = 'cart'
-      AND m.created_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'`)
-  return Number(rows[0]?.total ?? NaN) + mandate.spentTodayMicroUsdc
+  return outcome ?? DUPLICATE
 }
 
 /** Which of the intent's two parties hold this key. */
@@ -253,10 +217,4 @@ function isRegistered(presented: IntentMandate, row: Row): boolean {
   const plain = (r: typeof wanted) => canonicalJson({ ...r, issuedAt: r.issuedAt.getTime(), expiresAt: r.expiresAt.getTime() })
   const stored = Object.fromEntries(Object.keys(wanted).map((k) => [k, row[k as keyof typeof wanted]])) as typeof wanted
   return plain(wanted) === plain(stored)
-}
-
-/** The primary key makes registration one-time: a replayed mandate conflicts. */
-async function insert(target: Pick<Tx, 'insert'>, values: NewRow): Promise<Row | Refusal> {
-  const [row] = await target.insert(consentMandate).values(values).onConflictDoNothing().returning()
-  return row ?? refusal(409, 'duplicate', 'This mandateId is already registered')
 }

@@ -1,33 +1,17 @@
-import { and, eq, isNull } from 'drizzle-orm'
-import { db } from '@/lib/db'
-import { consentMandate } from '@/lib/db/schema-trust'
 import { clientIp, rateLimited } from '@/lib/rate-limit'
 import { isRecord, verifyEnvelope, type RequestEnvelope } from '@/lib/trust/envelope'
+import { trustStorage, type MandateRow as Row } from '@/lib/trust/storage'
 
 const MAX_BODY_BYTES = 16 * 1024
 const MAX_CHAIN = 9 // a cart under the deepest delegation POST accepts
-const HEADERS = { 'Cache-Control': 'no-store' }
+const HEADERS = { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' }
 
-type Row = typeof consentMandate.$inferSelect
 type Context = { params: Promise<{ id: string }> }
 
 const refuse = (status: number, code: string, error: string) => Response.json({ error, code }, { status, headers: HEADERS })
 
 function view({ spentTodayMicroUsdc: _counter, ...row }: Row) {
   return row
-}
-
-/** The mandate, then each ancestor. `complete` is false if a link is missing. */
-async function readChain(id: string): Promise<{ chain: Row[]; complete: boolean }> {
-  const chain: Row[] = []
-  for (let next: string | null = id; next !== null; ) {
-    if (chain.length >= MAX_CHAIN) return { chain, complete: false }
-    const [row]: Row[] = await db.select().from(consentMandate).where(eq(consentMandate.id, next))
-    if (!row) return { chain, complete: false }
-    chain.push(row)
-    next = row.parentMandateId
-  }
-  return { chain, complete: true }
 }
 
 /**
@@ -38,7 +22,8 @@ async function readChain(id: string): Promise<{ chain: Row[]; complete: boolean 
 export async function GET(_request: Request, { params }: Context) {
   const { id } = await params
   try {
-    const { chain, complete } = await readChain(id)
+    const { mandates } = await trustStorage()
+    const { chain, complete } = await mandates.chain(id, MAX_CHAIN)
     if (chain.length === 0) return refuse(404, 'not_found', 'Mandate not found')
     const status = chain.some((m) => m.revokedAt)
       ? 'revoked'
@@ -80,7 +65,8 @@ async function revoke(request: Request, { params }: Context) {
   if (!isRecord(body) || !isRecord(body.envelope)) return refuse(400, 'malformed', 'Body must be { envelope }')
 
   try {
-    const { chain } = await readChain(id)
+    const { mandates } = await trustStorage()
+    const { chain } = await mandates.chain(id, MAX_CHAIN)
     if (chain.length === 0) return refuse(404, 'not_found', 'Mandate not found')
     const check = await verifyEnvelope(body.envelope as unknown as RequestEnvelope, { mandateId: id }, {
       trustedPublicKeys: chain.map((m) => m.publicKey),
@@ -89,11 +75,7 @@ async function revoke(request: Request, { params }: Context) {
     })
     if (!check.valid) return refuse(check.code === 'malformed' ? 400 : check.code === 'untrusted_signer' ? 403 : 401, check.code, check.reason)
 
-    const [row] = await db
-      .update(consentMandate)
-      .set({ revokedAt: new Date() })
-      .where(and(eq(consentMandate.id, id), isNull(consentMandate.revokedAt)))
-      .returning()
+    const row = await mandates.revoke(id)
     if (!row) return refuse(409, 'already_revoked', 'Mandate is already revoked')
     return Response.json({ mandate: view(row), status: 'revoked' }, { headers: HEADERS })
   } catch (error) {

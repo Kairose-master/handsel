@@ -30,19 +30,24 @@ export function publicHttpsOrigin(): { origin: string; host: string } | null {
 export type CardSigner = { privateKey: KeyObject; kid: string; jku: string; publishedJwk: PublishedEcJwk }
 
 /**
- * `POMI_ES256_PRIVATE_JWK`: a P-256 private key as a JSON JWK. Null when unset;
- * throws when set but unusable, so a typo cannot pass for "not configured".
+ * A P-256 private key held in `name` as a JSON JWK. Null when unset; throws
+ * when set but unusable, so a typo cannot pass for "not configured".
  */
-export function cardSigner(): CardSigner | null {
-  const raw = text('POMI_ES256_PRIVATE_JWK')
+export function privateJwkFromEnv(name: string): KeyObject | null {
+  const raw = text(name)
   if (!raw) return null
-  let privateKey: KeyObject
   try {
-    privateKey = importPrivateEcJwk(JSON.parse(raw) as PrivateEcJwk)
+    return importPrivateEcJwk(JSON.parse(raw) as PrivateEcJwk)
   } catch {
     // The cause can quote the key, so it is not attached.
-    throw new Error('POMI_ES256_PRIVATE_JWK is not a valid P-256 private JWK')
+    throw new Error(`${name} is not a valid P-256 private JWK`)
   }
+}
+
+/** Signs Agent Cards with `POMI_ES256_PRIVATE_JWK`. */
+export function cardSigner(): CardSigner | null {
+  const privateKey = privateJwkFromEnv('POMI_ES256_PRIVATE_JWK')
+  if (!privateKey) return null
   const jwk = exportPublicJwk(privateKey) // never carries `d`
   const kid = jwkThumbprint(jwk)
   return { privateKey, kid, jku: absoluteUrl(JWKS_PATH), publishedJwk: { ...jwk, kid, alg: 'ES256', use: 'sig' } }

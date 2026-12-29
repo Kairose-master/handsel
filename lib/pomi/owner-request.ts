@@ -14,7 +14,7 @@ export const OPERATOR_ID = 'pomi:operator'
 const digest = (value: string) => createHash('sha256').update(value).digest()
 
 /** False while `POMI_OWNER_TOKEN` is unset, whatever was sent. */
-function isOperatorToken(sent: string): boolean {
+export function isOperatorToken(sent: string): boolean {
   const expected = process.env.POMI_OWNER_TOKEN?.trim()
   return Boolean(expected) && timingSafeEqual(digest(sent), digest(expected!))
 }

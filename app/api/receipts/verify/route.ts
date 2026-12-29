@@ -3,7 +3,7 @@ import { isNonEmptyString, isRecord } from '@/lib/trust/envelope'
 import { verifyReceipt, type SignedReceipt } from '@/lib/trust/receipts'
 
 const MAX_BODY_BYTES = 64 * 1024
-const HEADERS = { 'Cache-Control': 'no-store' }
+const HEADERS = { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' }
 const BODY_FIELDS = ['receipt', 'expectedRequest', 'trustedServerKeys', 'maxAgeMs']
 const REQUEST_FIELDS = ['requestId', 'reqHash', 'nonce']
 

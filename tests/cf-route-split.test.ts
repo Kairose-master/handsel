@@ -53,13 +53,14 @@ describe('router', () => {
     '/', '/explore', '/try', '/connect', '/agents', '/mine', '/mine/', '/live', '/doctor', '/m', '/office',
     '/agent/a1', '/office/sessions/s1', '/api/mcp', '/api/me', '/api/auth/callback/github', '/api/agents/a1/card',
     '/.well-known/agent.json', '/.well-known/x402.json', '/.well-known/x402', '/.well-known/oauth-protected-resource/api/mcp',
-    '/opengraph-image', '/_next/static/chunks/gone.js', '/explore?a=/api/fleet',
+    '/docs/operations', '/examples/delegation', '/opengraph-image', '/_next/static/chunks/gone.js', '/explore?a=/api/fleet',
   ])('sends %s to pages', async (url) => {
     expect(await target(url)).toBe('pages')
   })
 
   it.each([
     '/api/fleet', '/api/fleet/', '/api/agents/a1', '/api/agents/a1/badge.svg', '/api/agents/register',
+    '/api/mandates', '/api/mandates/m1', '/api/callgraph/t1', '/api/receipts/r1', '/api/receipts/verify',
     '/api/agents/a1/tasks/t1', '/api/storefront/commission/tok', '/api/worker/poll',
   ])('sends %s to api', async (url) => {
     expect(await target(url)).toBe('api')
@@ -165,6 +166,15 @@ describe('Worker names', () => {
     expect(pages.migrations).toEqual([{ tag: expect.any(String), new_sqlite_classes: ['PomiStoreDO'] }])
     expect(pages.env.production.migrations).toBeUndefined() // inherited
     expect(fs.readFileSync(path.join(repo, 'cloudflare', pages.main), 'utf8')).toContain('export class PomiStoreDO')
-    for (const other of [api, router]) expect(other.durable_objects).toBeUndefined()
+    expect(router.durable_objects).toBeUndefined()
+  })
+
+  it('give the api Worker its own trust store in both environments', () => {
+    const api = config('api')
+    const binding = { name: 'TRUST_STORE', class_name: 'TrustStoreDO' } // a script_name here would share one store
+    for (const env of [api, api.env.production]) expect(env.durable_objects.bindings).toEqual([binding])
+    expect(api.migrations).toEqual([{ tag: expect.any(String), new_sqlite_classes: ['TrustStoreDO'] }])
+    expect(api.env.production.migrations).toBeUndefined() // inherited
+    expect(fs.readFileSync(path.join(repo, 'cloudflare', api.main), 'utf8')).toContain('export class TrustStoreDO')
   })
 })

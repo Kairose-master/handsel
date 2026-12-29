@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import Link from 'next/link'
 import { PublicShell } from '@/components/public-shell'
 import { ConsentMandateCard } from '@/components/trust/ConsentMandateCard'
 import { EscrowStatusTimeline } from '@/components/trust/EscrowStatusTimeline'
@@ -52,6 +53,11 @@ export default function TrustPage() {
           <h1 className="text-3xl font-semibold tracking-tight">APP2APP 신뢰 허브</h1>
           <p className="leading-relaxed text-muted-foreground">
             에이전트에게 맡길 범위를 정하고, 받은 영수증을 검증하고, 대금이 언제 지급되는지 확인하세요. 확인할 수 없는 요청은 실행하지 않습니다.
+          </p>
+          <p>
+            <Link href="/trust/approvals" className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4">
+              외부 요청 승인 (운영자 전용)
+            </Link>
           </p>
         </header>
 

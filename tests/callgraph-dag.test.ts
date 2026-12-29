@@ -51,6 +51,7 @@ const HOUR = 3_600_000
 
 beforeEach(() => {
   mocks.results = []
+  vi.stubEnv('DATABASE_URL', 'postgres://mocked')
   vi.stubEnv('TRUST_PRINCIPAL_KEYS', JSON.stringify({ alice: principal.publicKeyPem }))
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })

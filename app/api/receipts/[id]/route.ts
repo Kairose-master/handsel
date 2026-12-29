@@ -1,9 +1,7 @@
-import { eq } from 'drizzle-orm'
-import { db } from '@/lib/db'
-import { signedReceipt } from '@/lib/db/schema-trust'
 import { verifyReceipt, type ReceiptStatus, type SignedReceipt } from '@/lib/trust/receipts'
+import { trustStorage, type ReceiptRow } from '@/lib/trust/storage'
 
-const HEADERS = { 'Cache-Control': 'no-store' }
+const HEADERS = { 'Cache-Control': 'no-store', 'Content-Type': 'application/json; charset=utf-8' }
 
 /**
  * GET /api/receipts/:id — a stored receipt, exactly as it was signed, so the
@@ -12,9 +10,9 @@ const HEADERS = { 'Cache-Control': 'no-store' }
  */
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  let row: typeof signedReceipt.$inferSelect | undefined
+  let row: ReceiptRow | null
   try {
-    ;[row] = await db.select().from(signedReceipt).where(eq(signedReceipt.receiptId, id))
+    row = await (await trustStorage()).receipts.get(id)
   } catch (error) {
     console.error('[receipts] read failed', error)
     return Response.json({ error: 'Receipt store unavailable' }, { status: 503, headers: HEADERS })

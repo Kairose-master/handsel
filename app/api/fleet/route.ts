@@ -18,6 +18,22 @@ export const dynamic = 'force-dynamic'
  */
 export async function GET() {
   const now = new Date()
+  // No database configured (Cloudflare): the fleet is unknown, which is not
+  // the same as empty, so no zero counts are reported.
+  if (!process.env.DATABASE_URL?.trim()) {
+    return Response.json(
+      {
+        type: 'HandselFleet',
+        at: now.toISOString(),
+        available: false,
+        error: 'fleet_unavailable',
+        message: 'This deployment has no fleet database, so worker status is unavailable here.',
+        summary: null,
+        workers: [],
+      },
+      { status: 503, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } },
+    )
+  }
   // Name the eight fields this endpoint classifies on. Selecting with no
   // column list asked Postgres for every column schema.ts declares —
   // which on a PUBLIC, unauthenticated route meant pulling each worker's

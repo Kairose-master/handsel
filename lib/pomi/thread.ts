@@ -11,6 +11,8 @@
  * For A2A a thread is a task and `answered` is final. For Poppy it is a
  * conversation, and the sender's next message puts it back to `held`.
  */
+import type { SignedReceipt } from '@/lib/trust/receipts'
+
 export const OPEN_STATES = ['held', 'running', 'reply_held'] as const
 export type ThreadState = (typeof OPEN_STATES)[number] | 'answered' | 'rejected' | 'canceled'
 
@@ -52,6 +54,8 @@ export type Thread = {
   run: { taskId: string; revision: number; startedAt: number } | null
   draft: string | null
   runError: string | null
+  /** Every receipt a `record-request` run signed. Kept after the draft is sent or replaced. */
+  receipts?: { taskId: string; revision: number; receipt: SignedReceipt }[]
   createdAt: number
   updatedAt: number
 }
@@ -156,12 +160,22 @@ export function approveRun(t: Thread, input: { revision: number; taskId: string 
   )
 }
 
+export type RunOutcome = { output: string; receipt?: SignedReceipt } | { error: string }
+
 /** Record a run's outcome. A late result from a superseded or canceled run is dropped. */
-export function finishRun(t: Thread, taskId: string, result: { output: string } | { error: string }, now: number): Step {
+export function finishRun(t: Thread, taskId: string, result: RunOutcome, now: number): Step {
   if (t.state !== 'running' || t.run?.taskId !== taskId) return keep(t)
-  return 'output' in result
-    ? change(t, { state: 'reply_held', draft: result.output }, now)
-    : change(t, { state: 'held', runError: result.error }, now)
+  if ('error' in result) return change(t, { state: 'held', runError: result.error }, now)
+  const { output, receipt } = result
+  return change(
+    t,
+    {
+      state: 'reply_held',
+      draft: output,
+      ...(receipt && { receipts: [...(t.receipts ?? []), { taskId, revision: t.run.revision, receipt }] }),
+    },
+    now,
+  )
 }
 
 /** Send the draft as it is, or the owner's own text instead. */

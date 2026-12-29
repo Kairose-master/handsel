@@ -6,20 +6,27 @@ service binding으로 두 OpenNext Worker에 요청을 나눈다. 무료 플랜 
 | Worker | production | preview | 내용 |
 |---|---|---|---|
 | 라우터 | `handsel` | `handsel-preview` | 정적 자산 + 경로 분배. 유일한 공개 주소 |
-| pages | `handsel-pages` | `handsel-preview-pages` | 관리자를 뺀 모든 페이지 + 코어 API |
-| api | `handsel-api` | `handsel-preview-api` | 나머지 사용자 API |
+| pages | `handsel-pages` | `handsel-preview-pages` | 관리자를 뺀 모든 페이지 + 코어 API(mandates, callgraph, receipts 제외) |
+| api | `handsel-api` | `handsel-preview-api` | 나머지 사용자 API + mandates, callgraph, receipts |
 
 - 경로표 `.dist/routes.json`은 빌드 때 `app/`과 `next.config.mjs`의 rewrites에서 만든다.
 - 표에 없는 경로는 라우터가 503으로 막는다. `/api/*`는 JSON, 브라우저 페이지 요청은 한국어 HTML이다.
   확장자가 붙은 경로인데 파일이 없으면 일반 404다.
 - pages와 api는 `workers_dev`와 `preview_urls`를 꺼서 라우터를 거쳐야만 닿는다.
 
+## Trust 저장소
+
+`/api/mandates`, `/api/callgraph`, `/api/receipts/[id]`는 `DATABASE_URL`이 있으면 Postgres를, 없으면 api Worker의
+SQLite Durable Object(`TRUST_STORE` → `TrustStoreDO`)를 쓴다. 둘 다 없으면 503이다. preview와 production은 서로 다른
+Worker라 객체를 공유하지 않는다. mandate를 등록하려면 `TRUST_PRINCIPAL_KEYS`가 api Worker에 있어야 한다.
+두 저장소 사이에 데이터가 옮겨지지는 않는다.
+
 ## 측정값 (2026-12-29, wrangler 4.177.0)
 
 | Worker | 업로드 크기 | gzip | 로컬 startup (3회, CPU active) |
 |---|---|---|---|
 | pages | 23,906 KiB | 6,775 KiB | 286~314ms |
-| api | 22,891 KiB | 6,135 KiB | 266~280ms |
+| api (trust 라우트 포함) | 23,878 KiB | 6,309 KiB | 291~309ms |
 | 라우터 | 11.6 KiB | 2.6 KiB | 측정 하한 미만 |
 
 startup은 `wrangler check startup`을 이 Mac에서 잰 값이라 Cloudflare 값과 다르다. 최종 판정은
@@ -80,6 +87,7 @@ npx wrangler secret bulk secrets.json -c cloudflare/wrangler.api.jsonc   --env=p
   '/delegate',
   '/directory',
   '/disputes',
+  '/docs',
   '/doctor',
   '/examples',
   '/explore',
@@ -162,9 +170,9 @@ npx wrangler secret bulk secrets.json -c cloudflare/wrangler.api.jsonc   --env=p
 
 ## 포함된 라우트
 
-pages: `/advance`, `/agents`, `/autonomy`, `/credit-scores`, `/dashboard`, `/delegate`, `/doctor`, `/governance`, `/guide`, `/insurance`, `/jobs`, `/market-health`, `/messages`, `/mine/harness`, `/mine`, `/mine/runs`, `/office/mcp-guide`, `/office/network`, `/office/orders`, `/office`, `/office/repo-care`, `/office/sessions/[id]`, `/office/sessions`, `/profile`, `/risk`, `/settings`, `/social`, `/transactions`, `/verify`, `/world`, `/m`, `/.well-known/x402`, `/agent/[id]`, `/api/a2a/agent-card`, `/api/a2a`, `/api/agents/[id]/card`, `/api/auth/[...all]`, `/api/callgraph/[taskId]`, `/api/harness/hanul/handshake`, `/api/harness/hanul`, `/api/mandates/[id]`, `/api/mandates`, `/api/mcp`, `/api/me`, `/api/oauth/metadata`, `/api/oauth/personal-token`, `/api/oauth/protected-resource`, `/api/oauth/register`, `/api/oauth/token`, `/api/receipts/[id]`, `/api/receipts/verify`, `/api/signin`, `/api/signout`, `/api/signup`, `/api/x402/catalog`, `/api/x402/live`, `/challenge`, `/connect`, `/directory`, `/disputes`, `/examples/[slug]`, `/examples`, `/explore`, `/extension-privacy`, `/fleet`, `/guest`, `/live`, `/oauth/authorize`, `/`, `/participation`, `/privacy`, `/proof/[id]`, `/repo-care`, `/sign-in`, `/sign-up`, `/solana`, `/start`, `/terms`, `/trust`, `/try`
+pages: `/advance`, `/agents`, `/autonomy`, `/credit-scores`, `/dashboard`, `/delegate`, `/doctor`, `/governance`, `/guide`, `/insurance`, `/jobs`, `/market-health`, `/messages`, `/mine/harness`, `/mine`, `/mine/runs`, `/office/mcp-guide`, `/office/network`, `/office/orders`, `/office`, `/office/repo-care`, `/office/sessions/[id]`, `/office/sessions`, `/profile`, `/risk`, `/settings`, `/social`, `/transactions`, `/verify`, `/world`, `/m`, `/.well-known/x402`, `/agent/[id]`, `/api/a2a/agent-card`, `/api/a2a`, `/api/agents/[id]/card`, `/api/auth/[...all]`, `/api/callgraph/[taskId]`, `/api/harness/hanul/handshake`, `/api/harness/hanul`, `/api/mandates/[id]`, `/api/mandates`, `/api/mcp`, `/api/me`, `/api/oauth/metadata`, `/api/oauth/personal-token`, `/api/oauth/protected-resource`, `/api/oauth/register`, `/api/oauth/token`, `/api/receipts/[id]`, `/api/receipts/verify`, `/api/signin`, `/api/signout`, `/api/signup`, `/api/x402/catalog`, `/api/x402/live`, `/challenge`, `/connect`, `/directory`, `/disputes`, `/docs/[slug]`, `/examples/[slug]`, `/examples`, `/explore`, `/extension-privacy`, `/fleet`, `/guest`, `/live`, `/oauth/authorize`, `/`, `/participation`, `/privacy`, `/proof/[id]`, `/repo-care`, `/sign-in`, `/sign-up`, `/solana`, `/start`, `/terms`, `/trust`, `/try`
 
-api: `/api/agents/[id]/badge.svg`, `/api/agents/[id]/credit-history`, `/api/agents/[id]/events`, `/api/agents/[id]`, `/api/agents/[id]/tasks/[taskId]`, `/api/agents/[id]/tasks`, `/api/agents/messages/poll`, `/api/agents/messages`, `/api/agents/register`, `/api/artifacts/[id]`, `/api/attestation`, `/api/build/[id]`, `/api/build`, `/api/capabilities`, `/api/delegations`, `/api/demo/lead`, `/api/demo/plan`, `/api/demo/run`, `/api/doctor`, `/api/evaluator/verdict`, `/api/extension/dashboard`, `/api/fleet`, `/api/github/oauth/callback`, `/api/github/oauth/start`, `/api/github/webhook`, `/api/grade`, `/api/i18n`, `/api/jobs/appeal`, `/api/market-health`, `/api/office/sessions/trigger`, `/api/proof/[id]/anchor`, `/api/proof/[id]`, `/api/proof/verify`, `/api/redteam/engagements`, `/api/redteam/verify`, `/api/repo/ci-bounty`, `/api/reputation/quote`, `/api/runtime/callback`, `/api/runtime/execute`, `/api/runtime/progress`, `/api/runtime/wallet`, `/api/storefront/commission/[token]`, `/api/storefront`, `/api/tasks`, `/api/upload`, `/api/vault/onchain`, `/api/vault/quote-collateral`, `/api/vault/simulate`, `/api/wallet/withdraw`, `/api/worker/capabilities`, `/api/worker/claim`, `/api/worker/governance`, `/api/worker/poll`, `/api/worker/session-run`, `/api/worker/upload`, `/api/worker/wallet`, `/api/world/agents`, `/api/world/frontier`, `/api/world/my-agents`, `/api/xrpl/jobs`
+api: `/api/callgraph/[taskId]`, `/api/mandates/[id]`, `/api/mandates`, `/api/receipts/[id]`, `/api/receipts/verify`, `/api/agents/[id]/badge.svg`, `/api/agents/[id]/credit-history`, `/api/agents/[id]/events`, `/api/agents/[id]`, `/api/agents/[id]/tasks/[taskId]`, `/api/agents/[id]/tasks`, `/api/agents/messages/poll`, `/api/agents/messages`, `/api/agents/register`, `/api/artifacts/[id]`, `/api/attestation`, `/api/build/[id]`, `/api/build`, `/api/capabilities`, `/api/delegations`, `/api/demo/lead`, `/api/demo/plan`, `/api/demo/run`, `/api/doctor`, `/api/evaluator/verdict`, `/api/extension/dashboard`, `/api/fleet`, `/api/github/oauth/callback`, `/api/github/oauth/start`, `/api/github/webhook`, `/api/grade`, `/api/i18n`, `/api/jobs/appeal`, `/api/market-health`, `/api/office/sessions/trigger`, `/api/proof/[id]/anchor`, `/api/proof/[id]`, `/api/proof/verify`, `/api/redteam/engagements`, `/api/redteam/verify`, `/api/repo/ci-bounty`, `/api/reputation/quote`, `/api/runtime/callback`, `/api/runtime/execute`, `/api/runtime/progress`, `/api/runtime/wallet`, `/api/storefront/commission/[token]`, `/api/storefront`, `/api/tasks`, `/api/upload`, `/api/vault/onchain`, `/api/vault/quote-collateral`, `/api/vault/simulate`, `/api/wallet/withdraw`, `/api/worker/capabilities`, `/api/worker/claim`, `/api/worker/governance`, `/api/worker/poll`, `/api/worker/session-run`, `/api/worker/upload`, `/api/worker/wallet`, `/api/world/agents`, `/api/world/frontier`, `/api/world/my-agents`, `/api/xrpl/jobs`
 
 ## 정적 페이지
 

@@ -18,5 +18,6 @@ export async function GET(request: Request) {
     code_challenge_methods_supported: ['S256'],
     token_endpoint_auth_methods_supported: ['none'],
     scopes_supported: ['mcp'],
+    protected_resources: [origin], // RFC 9728 §4
   })
 }
