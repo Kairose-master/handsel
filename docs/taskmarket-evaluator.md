@@ -109,6 +109,29 @@ Awards are USDC base units as decimal strings, and their total may not exceed th
 task reward. An overrun refuses locally rather than asking their relay to
 broadcast a call that must revert.
 
+## The same grade for our own escrow
+
+`target` picks the output. It defaults to `erc8195`, described above. With
+`target: "handsel-v2"` the route returns an EIP-712 verdict for
+`VerifiedTaskEscrowV2` (testnet chains only). `rewardBaseUnits` and `awards` are
+not used; send the task as `getTask(taskId)` reports it:
+
+```jsonc
+{ "target": "handsel-v2", "chainId": 84532, "escrowAddress": "0x…",
+  "taskId": "7", "solver": "0x…", "submissionHash": "0x…", "deadline": "1790000000",
+  "spec": "…", "deliverable": "…" }
+```
+
+- `submissionHash` must be the keccak256 of the deliverable's UTF-8 bytes, so a
+  verdict cannot name work that was not graded.
+- `decision.typedData` and `decision.digest` are **unsigned**. The task's own
+  evaluator checks them against `getTask`, signs, and calls `submitVerdict`. We
+  do not sign, because the task fields come from the caller.
+- `decision.rationale` hashes (canonical JSON, keccak256) to the `rationaleHash`
+  in the verdict.
+- `passed: null`, or a pass with no signed proof, gives `submit: false` and no
+  typed data, exactly as above. Here `evaluatorTimeout()` refunds the requester.
+
 ## What this does not claim
 
 The verdict is **provenance, not recomputation**. The signature proves Handsel

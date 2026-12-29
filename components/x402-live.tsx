@@ -121,6 +121,12 @@ export function X402Live() {
         return
       }
 
+      if (!res.ok) {
+        push({ id: 'err', label: `${res.status} — the endpoint is not being served`, detail: body?.error, state: 'active' })
+        setRunning(false)
+        return
+      }
+
       push({
         id: 'open',
         label: `${res.status} — this deployment is serving the endpoint unpaid`,

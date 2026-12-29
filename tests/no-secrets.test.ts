@@ -34,12 +34,16 @@ const PUBLIC_TEST_KEYS = [
   '0x8b3a350cf5c34c9194ca85829a2df0ec3153be0318b5e2d3348e872092edffba',
 ]
 
+/** secp256k1 n / 2, the public low-`s` bound a contract checks signatures against. */
+const SECP256K1_HALF_ORDER = '0x7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0'
+
 const PATTERNS: Array<{ name: string; re: RegExp; allow?: (m: string, line: string) => boolean }> = [
   {
     name: 'private key (32-byte hex)',
     re: /\b0x[0-9a-fA-F]{64}\b/g,
     allow: (m, line) =>
       PUBLIC_TEST_KEYS.includes(m.toLowerCase()) ||
+      m.toLowerCase() === SECP256K1_HALF_ORDER ||
       // Hashes are the same shape and this codebase is full of them. The
       // distinguishing feature is the NAME beside the value, so that is what is
       // read — a bare 32-byte literal with no such word is the suspicious case.

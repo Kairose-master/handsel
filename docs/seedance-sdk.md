@@ -1,6 +1,6 @@
 # Seedance video example
 
-The checked-in [`index.ts`](../index.ts) is a server-side example for Higgsfield Seedance 2.5 text-to-video. It submits the prompt `A cinematic scene at sunset` for a five-second, 720p, 16:9 clip and waits for a terminal result with the TypeScript v2 SDK's `higgsfield.subscribe()` and `withPolling: true`.
+The checked-in [`examples/seedance.ts`](../examples/seedance.ts) is a server-side example for Higgsfield Seedance 2.5 text-to-video. It submits the prompt `A cinematic scene at sunset` for a five-second, 720p, 16:9 clip and waits for a terminal result with the TypeScript v2 SDK's `higgsfield.subscribe()` and `withPolling: true`.
 
 ## Local setup
 

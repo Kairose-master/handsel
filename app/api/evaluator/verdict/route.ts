@@ -4,6 +4,7 @@ import { rateLimited } from '@/lib/rate-limit'
 import { nanoid } from 'nanoid'
 import { absoluteUrl } from '@/lib/origin'
 import { toEvaluateArgs, type EvaluatorAward } from '@/lib/taskmarket-evaluator'
+import { parseV2Task, toV2Decision, type V2TaskRef } from '@/lib/escrow-v2-evaluator'
 
 /**
  * POST /api/evaluator/verdict — grade a deliverable and return it shaped as an
@@ -23,6 +24,10 @@ import { toEvaluateArgs, type EvaluatorAward } from '@/lib/taskmarket-evaluator'
  * which case `evaluatorTimeout()` forfeits OUR stake and hands the task back to
  * the requester. `submit: false` is a real outcome, not an error.
  *
+ * `target: 'handsel-v2'` returns the same grade as an unsigned EIP-712 verdict
+ * for VerifiedTaskEscrowV2 instead (`lib/escrow-v2-evaluator.ts`). The task's
+ * evaluator signs and submits it; we do neither.
+ *
  * Auth: the same Bearer tokens the MCP connector uses. Fail-closed.
  */
 export const dynamic = 'force-dynamic'
@@ -32,6 +37,8 @@ const MAX_DELIVERABLE_CHARS = 120_000
 const MAX_SPEC_CHARS = 10_000
 const MAX_AWARDS = 32
 const PER_USER_PER_HOUR = 30
+
+const nowSeconds = () => BigInt(Math.floor(Date.now() / 1000))
 
 export async function POST(request: Request): Promise<Response> {
   const auth = await resolveMcpAuth(request)
@@ -43,6 +50,7 @@ export async function POST(request: Request): Promise<Response> {
 
   let deliverable: string, spec: string, taskId: string, rewardBaseUnits: string
   let awards: EvaluatorAward[]
+  let v2Task: V2TaskRef | null = null
   try {
     const body = await request.json()
     deliverable = String(body?.deliverable ?? '')
@@ -50,12 +58,22 @@ export async function POST(request: Request): Promise<Response> {
     taskId = String(body?.taskId ?? '').slice(0, 66)
     rewardBaseUnits = String(body?.rewardBaseUnits ?? '')
     awards = Array.isArray(body?.awards) ? body.awards.slice(0, MAX_AWARDS) : []
+    const target = body?.target ?? 'erc8195'
+    if (target !== 'erc8195' && target !== 'handsel-v2') {
+      return Response.json({ error: "target must be 'erc8195' or 'handsel-v2'" }, { status: 400 })
+    }
+    if (target === 'handsel-v2') {
+      // Checked before grading, so a request that cannot yield a verdict costs no model call.
+      const parsed = parseV2Task(body, deliverable, nowSeconds())
+      if ('error' in parsed) return Response.json({ error: parsed.error }, { status: 400 })
+      v2Task = parsed.task
+    }
   } catch {
     return Response.json({ error: 'invalid body' }, { status: 400 })
   }
   if (!deliverable.trim()) return Response.json({ error: 'deliverable required' }, { status: 400 })
   if (!spec.trim()) return Response.json({ error: 'spec required' }, { status: 400 })
-  if (!/^\d+$/.test(rewardBaseUnits)) {
+  if (!v2Task && !/^\d+$/.test(rewardBaseUnits)) {
     return Response.json({ error: 'rewardBaseUnits required (USDC base units, decimal string)' }, { status: 400 })
   }
   if (deliverable.length > MAX_DELIVERABLE_CHARS) {
@@ -66,7 +84,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const graded = await gradeTextSubmission(
-    { title: taskId ? `TaskMarket ${taskId}` : 'External evaluation', description: null, acceptanceCriteria: spec },
+    { title: v2Task ? `Handsel escrow task ${v2Task.taskId}` : taskId ? `TaskMarket ${taskId}` : 'External evaluation', description: null, acceptanceCriteria: spec },
     deliverable,
     auth.userId,
   )
@@ -85,9 +103,9 @@ export async function POST(request: Request): Promise<Response> {
     try {
       const { issueWorkProof } = await import('@/lib/work-proof-store')
       const stored = await issueWorkProof({
-        jobRef: taskId || `eval-${nanoid(10)}`,
+        jobRef: v2Task ? `escrow-v2:${v2Task.escrow.chainId}:${v2Task.escrow.address}:${v2Task.taskId}` : taskId || `eval-${nanoid(10)}`,
         kind: 'text',
-        worker: awards[0]?.worker ?? `worker@${auth.email}`,
+        worker: v2Task?.solver ?? awards[0]?.worker ?? `worker@${auth.email}`,
         requester: auth.email,
         grader: 'llm-review',
         deliverable: { text: deliverable },
@@ -99,14 +117,14 @@ export async function POST(request: Request): Promise<Response> {
     }
   }
 
-  const decision = toEvaluateArgs({
-    grade: { passed: graded.passed, reason: graded.output, proof },
-    rewardBaseUnits,
-    awards,
-  })
+  const grade = { passed: graded.passed, reason: graded.output, proof }
+  const decision = v2Task
+    ? toV2Decision({ grade, task: v2Task, spec, gradedAt: graded.gradedAt, nowSeconds: nowSeconds() })
+    : toEvaluateArgs({ grade, rewardBaseUnits, awards })
 
   return Response.json({
-    taskId: taskId || null,
+    target: v2Task ? 'handsel-v2' : 'erc8195',
+    taskId: v2Task ? String(v2Task.taskId) : taskId || null,
     // passed: true | false | null — null means grading did not run. Callers MUST
     // NOT read it as a verdict in either direction; `decision.submit` is false.
     passed: graded.passed,

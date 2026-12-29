@@ -37,6 +37,7 @@ export const PUBLIC_ROUTE_PREFIXES = [
   'solana',
   'start',
   'terms',
+  'trust', // the APP2APP trust hub: mandates, receipts, verdicts
   'try',
 ] as const
 

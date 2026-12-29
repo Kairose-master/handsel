@@ -1041,3 +1041,6 @@ export const insurancePolicy = pgTable('insurancePolicy', {
   createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updatedAt', { withTimezone: true }).notNull().defaultNow(),
 })
+
+// Trust Stack tables: mandates, receipts, call graph, escrow edges, verdicts, engram links.
+export * from './schema-trust'

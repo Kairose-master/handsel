@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "example:seedance": "tsx index.ts",
+    "example:seedance": "tsx examples/seedance.ts",
     "media:generate-intro": "tsx scripts/generate-handsel-intro.ts",
     "media:generate-explainer": "tsx scripts/generate-handsel-explainer.ts",
     "media:assemble-explainer": "node scripts/assemble-handsel-explainer.mjs",

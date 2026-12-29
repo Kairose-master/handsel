@@ -25,10 +25,15 @@ import { x402NetworkFor } from '@/lib/x402-network'
  * nothing to mint with real Circle USDC locked in a real escrow. Every guard
  * on those routes bounds how MUCH; none of them checked WHAT.
  *
- * Fully optional, same convention as the rest of the on-chain layer:
- * without X402_PAY_TO set, the paywall disappears and the report is free.
+ * Optional in development and previews: without X402_PAY_TO the paywall
+ * disappears and the priced routes are free. In production that would give
+ * away routes that fund real escrow, so they answer 503 instead.
  */
 const payTo = process.env.X402_PAY_TO as `0x${string}` | undefined
+const isProduction =
+  process.env.VERCEL_ENV === 'production' ||
+  process.env.CLOUDFLARE_ENV === 'production' ||
+  process.env.CF_PAGES === '1'
 const X402_NETWORK = x402NetworkFor(process.env.ONCHAIN_CHAIN)
 
 /**
@@ -79,7 +84,12 @@ export default async function middleware(request: NextRequest) {
   // it (paymentMiddleware would pass them anyway, but that is its internal
   // behavior, not a contract this file should lean on).
   if (!pathname.startsWith('/api/')) return NextResponse.next()
-  if (!x402) return NextResponse.next()
+  if (!x402) {
+    // Every /api/ path in the matcher is a priced route, so no method check.
+    return isProduction
+      ? NextResponse.json({ error: 'x402_paywall_unconfigured' }, { status: 503, headers: { 'Cache-Control': 'no-store' } })
+      : NextResponse.next()
+  }
   return x402(request)
 }
 

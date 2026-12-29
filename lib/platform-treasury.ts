@@ -116,7 +116,7 @@ export function buildTreasury(input: {
       usd: input.payToBalance,
       unavailable:
         input.payTo === null
-          ? 'X402_PAY_TO is not set — the paywall is off and everything is free'
+          ? 'X402_PAY_TO is not set — the paywall is off: priced routes answer 503 in production and are free elsewhere'
           : input.payToBalance === null
             ? 'the balance could not be read'
             : null,

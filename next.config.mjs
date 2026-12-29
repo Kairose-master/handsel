@@ -1,8 +1,5 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  typescript: {
-    ignoreBuildErrors: true,
-  },
   images: {
     unoptimized: true,
   },
@@ -28,6 +25,9 @@ const nextConfig = {
       // What this deployment sells over x402 (lib/x402-catalog.ts), readable
       // without triggering a 402 — for crawlers that look for a well-known.
       { source: '/.well-known/x402.json', destination: '/api/x402/catalog' },
+      // A2A discovery: agent-card.json is the current path, agent.json the older one.
+      { source: '/.well-known/agent.json', destination: '/api/a2a/agent-card' },
+      { source: '/.well-known/agent-card.json', destination: '/api/a2a/agent-card' },
     ]
   },
 }

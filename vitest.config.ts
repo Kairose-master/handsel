@@ -6,6 +6,9 @@ export default defineConfig({
     alias: { '@': path.resolve(__dirname) },
   },
   test: {
+    // x402-next imports 'next/server' without an extension, which Node's own ESM
+    // loader rejects; inlining lets Vite resolve it so tests can load middleware.ts.
+    server: { deps: { inline: ['x402-next'] } },
     environment: 'node',
     include: ['tests/**/*.test.ts'],
     // Vitest's 5s default is sized for a test that only computes. Two here do

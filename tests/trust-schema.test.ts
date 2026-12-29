@@ -93,7 +93,11 @@ describe('trust schema (Drizzle)', () => {
   })
 
   it('reuses no table name from schema.ts', () => {
-    const names = Object.values(existing).filter((v) => is(v, PgTable)).map((t) => getTableConfig(t as PgTable).name)
+    // schema.ts re-exports the trust tables; only its own tables can collide.
+    const reexported = new Set<unknown>(Object.values(trust))
+    const names = Object.values(existing)
+      .filter((v) => is(v, PgTable) && !reexported.has(v))
+      .map((t) => getTableConfig(t as PgTable).name)
     expect(names.length).toBeGreaterThan(30)
     expect(names.filter((n) => n in EXPECTED)).toEqual([])
   })
