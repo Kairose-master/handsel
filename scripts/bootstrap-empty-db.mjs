@@ -10,11 +10,11 @@
 // cannot be bootstrapped by accident, and it refuses a database that already has tables
 // it did not create. The connection string is never printed. See docs/empty-db-bootstrap.md.
 import { createHash } from 'node:crypto'
+import { createRequire } from 'node:module'
 import { readFileSync, readdirSync } from 'node:fs'
 import { getTableConfig, PgTable } from 'drizzle-orm/pg-core'
 import { is } from 'drizzle-orm'
 import pg from 'pg'
-import { register } from 'tsx/esm/api'
 import { sql as baseSql } from './migrate.mjs'
 import { describeDdl, extractRuntimeDdl } from './runtime-ddl.mjs'
 
@@ -40,9 +40,17 @@ function loadSteps() {
 
 /** Every table the code expects: drizzle declarations plus lazily created ones. */
 async function loadExpected() {
-  register() // lets node resolve the app's TypeScript
-  // Both files by name: tsx loads them as CommonJS, where schema.ts's `export *` is invisible.
-  const modules = [await import('../lib/db/schema.ts'), await import('../lib/db/schema-trust.ts')]
+  // Load TypeScript explicitly as CommonJS. Node 22 can otherwise bypass tsx's
+  // ESM hook and fail to resolve the extensionless ./schema-trust re-export.
+  const require = createRequire(import.meta.url)
+  const unregister = require('tsx/cjs/api').register()
+  let modules
+  try {
+    // Both files by name: in CommonJS, schema.ts's `export *` is invisible.
+    modules = [require('../lib/db/schema.ts'), require('../lib/db/schema-trust.ts')]
+  } finally {
+    unregister()
+  }
   const tables = new Set(modules.flatMap((module) => Object.values(module)).filter((value) => is(value, PgTable)))
   const drizzle = [...tables].map(getTableConfig)
   for (const table of ['job_specs', 'signed_receipts']) {
